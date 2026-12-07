@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import seo from '../../server/routes/seo';
 
 /**
  * SEO Routes Tests
@@ -122,38 +123,19 @@ ${pages.map(page => `  <url>
   });
 
   describe('Robots.txt', () => {
-    it('should return valid robots.txt content', () => {
-      const baseUrl = 'https://holisbotanicals.com';
-      const robots = `User-agent: *
-Allow: /
-
-# Disallow admin routes
-Disallow: /admin
-Disallow: /admin-login
-Disallow: /api/admin
-
-# Sitemaps
-Sitemap: ${baseUrl}/api/sitemap.xml
-`;
+    it('should return valid robots.txt content without disclosing private routes', async () => {
+      const res = await seo.request('/robots.txt');
+      expect(res.status).toBe(200);
+      const robots = await res.text();
 
       expect(robots).toContain('User-agent: *');
       expect(robots).toContain('Allow: /');
-      expect(robots).toContain('Disallow: /admin');
-      expect(robots).toContain('Disallow: /admin-login');
-      expect(robots).toContain('Disallow: /api/admin');
       expect(robots).toContain('Sitemap:');
-    });
-
-    it('should disallow admin routes', () => {
-      const robots = `User-agent: *
-Allow: /
-Disallow: /admin
-Disallow: /admin-login
-Disallow: /api/admin`;
-
-      expect(robots).toContain('Disallow: /admin');
-      expect(robots).toContain('Disallow: /admin-login');
-      expect(robots).toContain('Disallow: /api/admin');
+      expect(robots).not.toContain('/admin');
+      expect(robots).not.toContain('/admin-login');
+      expect(robots).not.toContain('/admin-profile');
+      expect(robots).not.toContain('/api/admin');
+      expect(robots).not.toContain('VITE_FRONTEND_URL');
     });
   });
 

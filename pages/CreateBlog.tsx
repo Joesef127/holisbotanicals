@@ -1,5 +1,5 @@
 import React from 'react';
-import { useDynamicTitle } from '../hooks/useDynamicTitle';
+import { useSeoMeta } from '../hooks/useSeoMeta';
 import useCreateBlogForm from '../hooks/useCreateBlogForm';
 import CreateBlogTopBar from '../components/blog/CreateBlogTopBar';
 import CreateBlogPreviewPane from '../components/blog/CreateBlogPreviewPane';
@@ -14,7 +14,12 @@ const CreateBlog: React.FC = () => {
     set, handleFileUpload, loadTemplate, handleSave, handleDelete, handleBackNavigation,
   } = useCreateBlogForm();
 
-  useDynamicTitle(isEditing ? 'Edit Post' : 'New Post');
+  useSeoMeta({
+    title: isEditing ? 'Edit Post' : 'New Post',
+    description: 'Restricted access.',
+    url: isEditing ? '/blog/edit' : '/blog/create',
+    noindex: true,
+  });
 
   return (
     <div className="min-h-screen bg-white pt-24">

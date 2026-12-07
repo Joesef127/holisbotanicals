@@ -111,6 +111,8 @@ export function useSeoMeta(
       setMetaTag('robots', pageMeta.robots);
     } else if (pageMeta.noindex) {
       setMetaTag('robots', 'noindex, nofollow');
+    } else {
+      setMetaTag('robots', 'index, follow');
     }
 
     // Set canonical URL

@@ -138,20 +138,10 @@ ${sitemapEntries}
  */
 seo.get('/robots.txt', (c) => {
   const baseUrl = getFrontendUrl();
-  const robots = `# Holis Botanical Gardens Robots.txt
-
-User-agent: *
+  const robots = `User-agent: *
 Allow: /
 
-# Disallow admin routes
-Disallow: /admin
-Disallow: /admin-login
-Disallow: /api/admin
-
-# Sitemaps
-Sitemap: ${baseUrl}/api/sitemap.xml
-
-# Comment: This robots.txt is served from ${baseUrl}
+Sitemap: ${baseUrl}/sitemap.xml
 `;
 
   c.header('Content-Type', 'text/plain; charset=utf-8');

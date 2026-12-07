@@ -11,10 +11,18 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useAdminLogin } from "../hooks/useAdminLogin";
+import { useSeoMeta } from "../hooks/useSeoMeta";
 import TokenInput from "@/components/ui/TokenInput";
 import Button from "@/components/Button";
 
 const AdminLogin: React.FC = () => {
+  useSeoMeta({
+    title: "Admin Login",
+    description: "Restricted access.",
+    url: "/admin-login",
+    noindex: true,
+  });
+
   const { isAdmin } = useAuth();
   const navigate = useNavigate();
   const login = useAdminLogin();
