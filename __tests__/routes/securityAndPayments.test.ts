@@ -172,6 +172,84 @@ describe('Security, Payments & Hardening Integration Tests', () => {
       expect(insertedValues?.paymentStatus).toBe('cod_pending');
       expect(mockSendOrderConfirmationEmail).toHaveBeenCalledTimes(1);
     });
+
+    it('allows empty email on source="cta" orders, rejects empty email otherwise, and rejects invalid non-empty email', async () => {
+      // 1) Empty email without source="cta" -> 400
+      const missingRes = await data.request('/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': nextIp() },
+        body: JSON.stringify({
+          items: [{ packageId: 'starter', quantity: 1 }],
+          name: 'Chidi Okonkwo',
+          email: '',
+          phone: '08012345678',
+          address: '12 Adeola Odeku Street',
+          city: 'Lagos',
+          state: 'Lagos',
+          paymentMethod: 'cod',
+        }),
+      });
+      expect(missingRes.status).toBe(400);
+
+      // 2) Malformed non-empty email even with source="cta" -> 400
+      const badEmailRes = await data.request('/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': nextIp() },
+        body: JSON.stringify({
+          source: 'cta',
+          items: [{ packageId: 'starter', quantity: 1 }],
+          name: 'Chidi Okonkwo',
+          email: 'not-an-email',
+          phone: '08012345678',
+          address: '12 Adeola Odeku Street',
+          city: '',
+          state: 'Lagos',
+          paymentMethod: 'cod',
+        }),
+      });
+      expect(badEmailRes.status).toBe(400);
+
+      // 3) Empty email with source="cta" -> 201
+      mockSelect
+        .mockReturnValueOnce({
+          from: () => ({
+            where: () =>
+              Promise.resolve([
+                { id: 'starter', name: 'Starter Pack', price: 15000, containers: 1 },
+              ]),
+          }),
+        })
+        .mockReturnValueOnce({ from: () => ({ where: () => Promise.resolve([]) }) });
+
+      mockInsert.mockImplementationOnce(() => ({
+        values: (vals: Record<string, unknown>) => ({
+          returning: () => Promise.resolve([{ id: 3, ...vals }]),
+        }),
+      }));
+      mockUpdate.mockReturnValueOnce({
+        set: () => ({ where: () => Promise.resolve() }),
+      });
+
+      const ctaRes = await data.request('/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': nextIp() },
+        body: JSON.stringify({
+          source: 'cta',
+          items: [{ packageId: 'starter', quantity: 1 }],
+          name: 'Chidi Okonkwo',
+          email: '',
+          phone: '08012345678',
+          address: '12 Adeola Odeku Street',
+          city: '',
+          state: 'Lagos',
+          paymentMethod: 'cod',
+        }),
+      });
+      expect(ctaRes.status).toBe(201);
+      const ctaJson = await ctaRes.json();
+      expect(ctaJson.orderId).toMatch(/^CTA-/);
+      expect(ctaJson.totalAmount).toBe(15000);
+    });
   });
 
   describe('2. Payaza & KoraPay amount verification & webhooks', () => {

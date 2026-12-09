@@ -3,7 +3,7 @@
  * (SHEETS_WEBHOOK_URL) and is never exposed to the browser bundle.
  */
 export async function syncToSheet(payload: Record<string, unknown>): Promise<boolean> {
-  const url = process.env.SHEETS_WEBHOOK_URL;
+  const url = process.env.SHEETS_WEBHOOK_URL || process.env.VITE_SHEETS_WEBHOOK_URL;
   if (!url) return false;
 
   try {

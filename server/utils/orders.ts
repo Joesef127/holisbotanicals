@@ -45,6 +45,7 @@ const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 export function validateOrderInput(
   body: OrderInput,
 ): { ok: true; value: ValidOrder } | { ok: false; error: string } {
+  const isCta = body.source === 'cta';
   const name = str(body.name);
   const email = str(body.email).toLowerCase();
   const phone = str(body.phone);
@@ -54,7 +55,7 @@ export function validateOrderInput(
   const method = str(body.paymentMethod) as PaymentMethodKey;
 
   if (name.length < 3 || name.length > 255) return { ok: false, error: 'Invalid name' };
-  if (!isValidEmail(email)) return { ok: false, error: 'Invalid email' };
+  if (email ? !isValidEmail(email) : !isCta) return { ok: false, error: 'Invalid email' };
   if (!isValidNgPhone(phone)) return { ok: false, error: 'Invalid phone number' };
   const altPhone = str(body.altPhone);
   if (altPhone && !isValidNgPhone(altPhone)) return { ok: false, error: 'Invalid alternate phone number' };

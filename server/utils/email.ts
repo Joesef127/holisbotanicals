@@ -164,24 +164,37 @@ export async function sendOrderConfirmationEmail(order: OrderEmailData): Promise
       ${order.notes ? `<p><strong>Notes:</strong> ${escapeHtml(order.notes)}</p>` : ""}
     </div>`;
 
-  try {
-    const customer = await client.resend.emails.send({
-      from: client.hostEmail,
-      to: order.email,
-      subject: `Your Holis Botanicals order ${order.orderId}`,
-      html: `${body}<p style="text-align:center;color:#666;font-size:12px;">Thank you for choosing Holis Botanicals. Questions? Contact ${escapeHtml(salesEmail)}.</p>`,
-    });
-    await client.resend.emails
-      .send({
+  const customerEmail = order.email.trim();
+  const sendToCustomer =
+    customerEmail.length > 0 && customerEmail.toLowerCase() !== salesEmail.toLowerCase();
+
+  let customerOk = false;
+  if (sendToCustomer) {
+    try {
+      const customer = await client.resend.emails.send({
         from: client.hostEmail,
-        to: salesEmail,
-        subject: `New order confirmed (ID: ${order.orderId})`,
-        html: body,
-      })
-      .catch((e) => console.error("Sales alert email failed:", e));
-    return !!customer?.data?.id;
-  } catch (error) {
-    console.error("Error sending order confirmation email:", error);
-    return false;
+        to: customerEmail,
+        subject: `Your Holis Botanicals order ${order.orderId}`,
+        html: `${body}<p style="text-align:center;color:#666;font-size:12px;">Thank you for choosing Holis Botanicals. Questions? Contact ${escapeHtml(salesEmail)}.</p>`,
+      });
+      customerOk = !!customer?.data?.id;
+    } catch (error) {
+      console.error("Customer confirmation email failed:", error);
+    }
   }
+
+  let salesOk = false;
+  try {
+    const sales = await client.resend.emails.send({
+      from: client.hostEmail,
+      to: salesEmail,
+      subject: `New order confirmed (ID: ${order.orderId})`,
+      html: body,
+    });
+    salesOk = !!sales?.data?.id;
+  } catch (error) {
+    console.error("Sales alert email failed:", error);
+  }
+
+  return sendToCustomer ? customerOk : salesOk;
 }

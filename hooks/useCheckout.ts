@@ -2,7 +2,8 @@
 import type { ChangeEvent, FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
-import { API_BASE } from '../lib/constants';
+import { ALL_PACKAGES, API_BASE } from '../lib/constants';
+import type { ProductPackage } from '../types';
 import { calcDeliveryFee } from '../utils/delivery';
 import { useModal } from '../context/ModalContext';
 import { usePackages } from './usePackages';
@@ -61,10 +62,13 @@ export function useCheckout() {
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
 
-  const allPackages = useMemo(
-    () => [...prostanonePackages, ...menosetPackages],
-    [prostanonePackages, menosetPackages],
-  );
+  const allPackages = useMemo(() => {
+    const map = new Map<string, ProductPackage>();
+    ALL_PACKAGES.forEach(p => map.set(p.id, p));
+    prostanonePackages.forEach(p => map.set(p.id, p));
+    menosetPackages.forEach(p => map.set(p.id, p));
+    return Array.from(map.values());
+  }, [prostanonePackages, menosetPackages]);
 
   const subtotal = useMemo(
     () =>
@@ -215,7 +219,7 @@ export function useCheckout() {
           name: formData.name.trim(),
           email: formData.email.trim().toLowerCase(),
         },
-        notification_url: '',
+        notification_url: `${API_BASE || window.location.origin}/api/payments/webhooks/korapay`,
         onClose: () => setLoading(false),
         onSuccess: async () => {
           try {
@@ -267,6 +271,7 @@ export function useCheckout() {
   return {
     // state
     cart,
+    allPackages,
     formData,
     step,
     setStep,

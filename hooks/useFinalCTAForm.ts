@@ -66,7 +66,7 @@ export function useFinalCTAForm(packages?: ProductPackage[]) {
   const deliveryLabel =
     deliveryFee === 0
       ? 'FREE delivery in your area!'
-      : `Delivery fee: â‚¦${deliveryFee.toLocaleString()} (2â€“5 working days)`;
+      : `Delivery fee: ₦${deliveryFee.toLocaleString()} (2–5 working days)`;
 
   const handleChange = (
     e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
@@ -84,6 +84,7 @@ export function useFinalCTAForm(packages?: ProductPackage[]) {
     if (form.firstName.trim().length < 2) errs.firstName = 'Enter your first name';
     if (form.lastName.trim().length < 2) errs.lastName = 'Enter your last name';
     if (!validatePhone(form.phone)) errs.phone = 'Enter a valid Nigerian number (e.g. 08012345678)';
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) errs.email = 'Enter a valid email address';
     if (form.address.trim().length < 10) errs.address = 'Enter a more detailed delivery address';
     setFieldErrors(errs);
     if (!paymentMethod) {
@@ -174,6 +175,7 @@ export function useFinalCTAForm(packages?: ProductPackage[]) {
         currency: 'NGN',
         reference: order.paymentReference,
         customer: { name: fullName, email },
+        notification_url: `${API_BASE || window.location.origin}/api/payments/webhooks/korapay`,
         onClose: () => setLoading(false),
         onSuccess: async () => {
           const ref = encodeURIComponent(order.paymentReference);
