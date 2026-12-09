@@ -1,4 +1,4 @@
-import { pgTable, serial, varchar, integer, text, timestamp, boolean } from 'drizzle-orm/pg-core';
+import { pgTable, serial, varchar, integer, text, timestamp, boolean, index } from 'drizzle-orm/pg-core';
 
 export const admins = pgTable('admins', {
   id: serial('id').primaryKey(),
@@ -15,21 +15,43 @@ export const admins = pgTable('admins', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
   loginChallenge: varchar('login_challenge', { length: 64 }),
   loginChallengeExpiresAt: timestamp('login_challenge_expires_at'),
+  failedOtpAttempts: integer('failed_otp_attempts').default(0).notNull(),
+  lastOtpSentAt: timestamp('last_otp_sent_at'),
 });
 
-export const packages = pgTable('packages', {
+export const prostanonePackages = pgTable('prostanone_packages', {
   id: varchar('id', { length: 64 }).primaryKey(),
   name: varchar('name', { length: 255 }).notNull(),
-  containers: integer('containers').notNull(),
+  containers: integer('containers').notNull().default(1),
   price: integer('price').notNull(),
   originalPrice: integer('original_price'),
   description: varchar('description', { length: 255 }).notNull(),
+  subtitle: varchar('subtitle', { length: 255 }),
+  savingsText: varchar('savings_text', { length: 100 }),
+  deliveryText: varchar('delivery_text', { length: 255 }),
+  usageNote: varchar('usage_note', { length: 255 }),
+  badge: varchar('badge', { length: 50 }),
+  recommendedFor: varchar('recommended_for', { length: 255 }),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const menosetPackages = pgTable('menoset_packages', {
+  id: varchar('id', { length: 64 }).primaryKey(),
+  name: varchar('name', { length: 255 }).notNull(),
+  containers: integer('containers').notNull().default(1), // Packs (1, 3, 6, 12)
+  price: integer('price').notNull(),
+  originalPrice: integer('original_price'),
+  description: varchar('description', { length: 255 }).notNull().default(''),
   savingsText: varchar('savings_text', { length: 100 }),
   deliveryText: varchar('delivery_text', { length: 255 }),
   usageNote: varchar('usage_note', { length: 255 }),
   badge: varchar('badge', { length: 50 }),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
+
+// Legacy alias for Prostanone packages
+export const packages = prostanonePackages;
+
 
 export const blogPosts = pgTable('blog_posts', {
   id: serial('id').primaryKey(),
@@ -72,8 +94,13 @@ export const orders = pgTable('orders', {
   paymentStatus: varchar('payment_status', { length: 50 }),
   checkoutStep: varchar('checkout_step', { length: 50 }),
   reminderSent: boolean('reminder_sent').default(false),
+  confirmationEmailSent: boolean('confirmation_email_sent').default(false).notNull(),
+  deletedAt: timestamp('deleted_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (t) => [
+  index('orders_payment_reference_idx').on(t.paymentReference),
+  index('orders_created_at_idx').on(t.createdAt),
+]);
 
 export const distributors = pgTable('distributors', {
   id: serial('id').primaryKey(),
@@ -97,6 +124,8 @@ export const contactMessages = pgTable('contact_messages', {
 
 export const testimonials = pgTable('testimonials', {
   id: serial('id').primaryKey(),
+  productId: varchar('product_id', { length: 50 }).default('prostanone').notNull(),
+  seedId: varchar('seed_id', { length: 100 }).unique(),
   name: varchar('name', { length: 255 }).notNull(),
   age: integer('age'),
   location: varchar('location', { length: 255 }),

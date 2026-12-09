@@ -17,53 +17,6 @@ export function calculateReadTime(content: string): string {
   return `${minutes} min read`;
 }
 
-// ─── Types ───────────────────────────────────────────────────────────────────
-export interface LocalBlogPost {
-  slug: string;
-  title: string;
-  /** Optional short description shown on cards and at the top of the post */
-  excerpt: string;
-  /** Free-form category / tag string */
-  category: string;
-  /** ISO date string, e.g. "2026-04-03" */
-  date: string;
-  readTime: string;
-  /** URL to the cover image */
-  coverImage: string;
-  /** Tiptap-generated HTML */
-  content: string;
-  contentType: 'html';
-  isLocal: true;
-}
-
-// ─── Storage helpers ─────────────────────────────────────────────────────────
-const STORAGE_KEY = 'prostanone_blog_posts';
-
-export function getLocalBlogPosts(): LocalBlogPost[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as LocalBlogPost[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-export function saveLocalBlogPost(post: LocalBlogPost): void {
-  const posts = getLocalBlogPosts();
-  const idx = posts.findIndex(p => p.slug === post.slug);
-  if (idx >= 0) {
-    posts[idx] = post;
-  } else {
-    posts.unshift(post);
-  }
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(posts));
-}
-
-export function deleteLocalBlogPost(slug: string): void {
-  const remaining = getLocalBlogPosts().filter(p => p.slug !== slug);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(remaining));
-}
-
 // ─── Slug generation ─────────────────────────────────────────────────────────
 export function generateSlug(title: string): string {
   const base = title

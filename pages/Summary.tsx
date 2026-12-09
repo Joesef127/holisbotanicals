@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useApp } from '../context/AppContext';
-import { PACKAGES } from '../lib/constants.ts';
+import { ALL_PACKAGES } from '../lib/constants.ts';
+import { usePackages } from '../hooks/usePackages';
+import { ProductPackage } from '../types';
 import { useSeoMeta } from '../hooks/useSeoMeta';
 import Button from '../components/Button';
 import { Link, useNavigate } from 'react-router-dom';
@@ -17,20 +19,38 @@ const Summary: React.FC = () => {
       robots: "noindex",
    });
 
-   const { cart, removeFromCart, updateQuantity } = useApp();
+   const { cart, removeFromCart, updateQuantity, clearCart } = useApp();
    const navigate = useNavigate();
    const { showConfirm } = useModal();
+   const { packages: prostanonePackages } = usePackages('prostanone');
+   const { packages: menosetPackages } = usePackages('menoset');
+
+   const allPackages = useMemo(() => {
+      const map = new Map<string, ProductPackage>();
+      ALL_PACKAGES.forEach(p => map.set(p.id, p));
+      prostanonePackages.forEach(p => map.set(p.id, p));
+      menosetPackages.forEach(p => map.set(p.id, p));
+      return Array.from(map.values());
+   }, [prostanonePackages, menosetPackages]);
+
+   const cartItemsWithPackages = useMemo(() => {
+      return cart
+         .map(item => ({
+            item,
+            pkg: allPackages.find(p => p.id === item.packageId),
+         }))
+         .filter((entry): entry is { item: typeof cart[0]; pkg: ProductPackage } => Boolean(entry.pkg));
+   }, [cart, allPackages]);
 
    // Calculate totals
-   const subtotal = cart.reduce((acc, item) => {
-      const pkg = PACKAGES.find(p => p.id === item.packageId);
-      return acc + (pkg ? pkg.price * item.quantity : 0);
-   }, 0);
+   const subtotal = useMemo(() => {
+      return cartItemsWithPackages.reduce((acc, { item, pkg }) => acc + pkg.price * item.quantity, 0);
+   }, [cartItemsWithPackages]);
 
    const shipping = 0; // Free shipping
    const total = subtotal + shipping;
 
-   if (cart.length === 0) {
+   if (cartItemsWithPackages.length === 0) {
       return (
          <div className="min-h-screen pt-24 flex flex-col items-center justify-center bg-background px-4">
             <h2 className="text-2xl font-bold mb-4">Your cart is empty</h2>
@@ -50,26 +70,48 @@ const Summary: React.FC = () => {
             </div>
 
             <div className="bg-white rounded-3xl shadow-sm overflow-hidden border border-gray-100">
-               <div className="p-8">
-                  {cart.map((item) => {
-                     const pkg = PACKAGES.find(p => p.id === item.packageId);
-                     if (!pkg) return null;
+               <div className="divide-y divide-gray-100">
+                  {cartItemsWithPackages.map(({ item, pkg }, i) => {
                      const lineTotal = pkg.price * item.quantity;
                      const lineSavingsText = pkg.savingsText;
 
                      return (
-                        <div key={item.packageId} className="flex flex-col md:flex-row gap-6 items-center border-b border-gray-100 pb-8 last:border-0 last:pb-0">
-                           <div className="w-32 h-32 bg-gray-100 rounded-xl flex items-center justify-center shrink-0">
+                        <div
+                           key={item.packageId}
+                           className={`flex flex-col sm:flex-row gap-6 items-start sm:items-center p-4 sm:p-6 transition-colors ${
+                              i % 2 === 0 ? 'bg-primary/5' : 'bg-transparent'
+                           }`}
+                        >
+                           <div className="w-20 h-20 bg-gray-100 rounded-xl flex items-center justify-center shrink-0">
                               <img
-                                 src={images.prostanone}
-                                 alt="Prostanone"
-                                 className="h-28 w-auto object-contain"
+                                 src={pkg.productId === 'menoset' ? images.menoset : images.prostanone}
+                                 alt={pkg.productId === 'menoset' ? 'Menoset' : 'Prostanone'}
+                                 className="h-16 w-auto object-contain"
                               />
                            </div>
-                           <div className="grow text-center md:text-left">
+                           <div className="grow w-full flex sm:block sm:flex-col items-center justify-between gap-2.5 text-left">
+                              <div>
                               <h3 className="text-xl font-bold text-primary mb-2">{pkg.name}</h3>
                               <p className="text-text-muted text-sm mb-4">{pkg.description}</p>
-                              <ul className="text-sm space-y-1 inline-block text-left">
+</div>
+                              {/* Quantity Controls */}
+                              <div className="flex w-fit items-center gap-3 bg-gray-50 rounded-lg p-1 border border-gray-200">
+                                 <button
+                                    onClick={() => updateQuantity(item.packageId, item.quantity - 1)}
+                                    disabled={item.quantity <= 1}
+                                    className="p-1 sm:p-2 flex items-center justify-center rounded-md hover:bg-white hover:shadow-sm transition-all text-gray-600 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:shadow-none"
+                                 >
+                                    <Minus size={16} />
+                                 </button>
+                                 <span className="text-sm sm:text-base text-center font-bold text-primary">{item.quantity}</span>
+                                 <button
+                                    onClick={() => updateQuantity(item.packageId, item.quantity + 1)}
+                                    className="p-1 sm:p-2 flex items-center justify-center rounded-md hover:bg-white hover:shadow-sm transition-all text-gray-600"
+                                 >
+                                    <Plus size={16} />
+                                 </button>
+                              </div>
+                              {/* <ul className="text-sm space-y-1 inline-block text-left">
                                  <li className="flex items-center gap-2">
                                     <ShieldCheck className="w-4 h-4 text-green-500 shrink-0" /> {pkg.containers * item.quantity} Packs ({60 * pkg.containers * item.quantity} Tabs)
                                  </li>
@@ -83,34 +125,17 @@ const Summary: React.FC = () => {
                                        <Clock className="w-4 h-4 shrink-0 text-accent" /> {pkg.usageNote}
                                     </li>
                                  )}
-                              </ul>
+                              </ul> */}
                            </div>
-                           <div className="flex flex-col items-center md:items-end gap-3 shrink-0">
-                              <div className="text-2xl font-bold text-primary">₦{lineTotal.toLocaleString()}</div>
+                           <div className="w-full sm:w-auto flex flex-row sm:flex-col items-center justify-between md:items-end gap-3 shrink-0">
+                              <div className="text-xl sm:text-2xl font-bold text-primary">₦{lineTotal.toLocaleString()}</div>
+                              <div className={`grid ${lineSavingsText !== '0' ? "grid-rows-2" : "grid-rows-1"}`}>
 
-                              {/* Quantity Controls */}
-                              <div className="flex items-center gap-3 bg-gray-50 rounded-lg p-1 border border-gray-200">
-                                 <button
-                                    onClick={() => updateQuantity(item.packageId, item.quantity - 1)}
-                                    disabled={item.quantity <= 1}
-                                    className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-white hover:shadow-sm transition-all text-gray-600 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:shadow-none"
-                                 >
-                                    <Minus size={16} />
-                                 </button>
-                                 <span className="w-4 text-center font-bold text-primary">{item.quantity}</span>
-                                 <button
-                                    onClick={() => updateQuantity(item.packageId, item.quantity + 1)}
-                                    className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-white hover:shadow-sm transition-all text-gray-600"
-                                 >
-                                    <Plus size={16} />
-                                 </button>
-                              </div>
-
-                              {lineSavingsText && (
-                                 <div className="text-xs font-bold text-green-600 bg-green-50 px-2 py-1 rounded-full">
-                                    {lineSavingsText}
+                              {/* {lineSavingsText !== '0' && (
+                                 <div className="text-xs font-bold text-green-600 bg-green-50 px-2 py-1 rounded-full border border-green-400">
+                                       Save ₦{lineSavingsText}
                                  </div>
-                              )}
+                              )} */}
                               <button
                                  onClick={async () => {
                                     const ok = await showConfirm({
@@ -122,22 +147,24 @@ const Summary: React.FC = () => {
                                     });
                                     if (ok) removeFromCart(item.packageId);
                                  }}
-                                 className="text-xs text-red-500 hover:text-red-700 underline mt-1"
+                                 className="text-xs text-red-500 hover:text-red-700 bg-red-50 px-3 py-1 rounded-full mt-1 border border-red-400"
                               >
                                  Remove
                               </button>
+                              </div>
                            </div>
                         </div>
                      );
                   })}
                </div>
 
-               <div className="bg-gray-50 p-8 border-t border-gray-100">
+               <div className="bg-gray-50 p-8 mt-6 border-t border-gray-100">
                   <div className="flex flex-col md:flex-row justify-between items-center gap-6">
                      <div className="text-center md:text-left">
                         <p className="text-sm text-gray-500 mb-1">Total Amount</p>
                         <p className="text-3xl font-bold text-primary">₦{total.toLocaleString()}</p>
                      </div>
+                     <div className='grid sm:grid-cols-2 gap-2.5'>
                      <Button
                         size="md"
                         onClick={() => navigate('/checkout')}
@@ -145,6 +172,23 @@ const Summary: React.FC = () => {
                      >
                         Secure Checkout <ArrowRight className="ml-2 w-5 h-5" />
                      </Button>
+                     <Button
+                        size="md"
+                        onClick={async () => {
+                           const ok = await showConfirm({
+                              title: 'Clear cart',
+                              message: 'Remove all items from your cart?',
+                              confirmLabel: 'Remove',
+                              cancelLabel: 'Keep',
+                              destructive: true,
+                           });
+                           if (ok) clearCart();
+                        }} 
+                           className="w-full md:w-auto px-12 shadow-xl shadow-primary/20"
+                     >
+                        Clear cart
+                     </Button>
+                     </div>
                   </div>
                   <p className="text-center text-xs text-gray-400 mt-6 flex items-center justify-center gap-2">
                      <ShieldCheck className="w-3 h-3" /> 100% Satisfaction Guarantee • Secure Payment

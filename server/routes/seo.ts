@@ -19,14 +19,14 @@ function getFrontendUrl(): string {
 seo.get('/sitemap.xml', (c) => {
   const baseUrl = getFrontendUrl();
   const sitemaps = [
-    { url: `${baseUrl}/api/sitemap-static.xml` },
-    { url: `${baseUrl}/api/sitemap-blog.xml` },
+    { url: `${baseUrl}/sitemap-static.xml` },
+    { url: `${baseUrl}/sitemap-blog.xml` },
   ];
 
   const xml = generateSitemapIndex(sitemaps);
   c.header('Content-Type', 'application/xml; charset=utf-8');
   c.header('Cache-Control', 'max-age=86400'); // Cache for 24 hours
-  return c.text(xml);
+  return c.body(xml);
 });
 
 /**
@@ -37,7 +37,8 @@ seo.get('/sitemap-static.xml', (c) => {
   const staticPages = [
     { loc: `${baseUrl}/`, changefreq: 'weekly', priority: '1.0' },
     { loc: `${baseUrl}/about`, changefreq: 'monthly', priority: '0.9' },
-    { loc: `${baseUrl}/product`, changefreq: 'weekly', priority: '1.0' },
+    { loc: `${baseUrl}/prostanone`, changefreq: 'weekly', priority: '1.0' },
+    { loc: `${baseUrl}/menoset`, changefreq: 'weekly', priority: '1.0' },
     { loc: `${baseUrl}/science`, changefreq: 'yearly', priority: '0.8' },
     { loc: `${baseUrl}/reviews`, changefreq: 'weekly', priority: '0.8' },
     { loc: `${baseUrl}/quiz`, changefreq: 'weekly', priority: '0.7' },
@@ -50,7 +51,7 @@ seo.get('/sitemap-static.xml', (c) => {
   const xml = generateSitemap(staticPages);
   c.header('Content-Type', 'application/xml; charset=utf-8');
   c.header('Cache-Control', 'max-age=86400');
-  return c.text(xml);
+  return c.body(xml);
 });
 
 /**
@@ -75,7 +76,7 @@ seo.get('/sitemap-blog.xml', async (c) => {
     const xml = generateSitemap(blogPages);
     c.header('Content-Type', 'application/xml; charset=utf-8');
     c.header('Cache-Control', 'max-age=43200'); // Cache for 12 hours
-    return c.text(xml);
+    return c.body(xml);
   } catch (error) {
     console.error('Error generating blog sitemap:', error);
     return c.json({ error: 'Failed to generate sitemap' }, 500);
@@ -137,20 +138,10 @@ ${sitemapEntries}
  */
 seo.get('/robots.txt', (c) => {
   const baseUrl = getFrontendUrl();
-  const robots = `# Holis Botanical Gardens Robots.txt
-
-User-agent: *
+  const robots = `User-agent: *
 Allow: /
 
-# Disallow admin routes
-Disallow: /admin
-Disallow: /admin-login
-Disallow: /api/admin
-
-# Sitemaps
-Sitemap: ${baseUrl}/api/sitemap.xml
-
-# Comment: This robots.txt is served from ${baseUrl}
+Sitemap: ${baseUrl}/sitemap.xml
 `;
 
   c.header('Content-Type', 'text/plain; charset=utf-8');
@@ -170,15 +161,15 @@ seo.get('/og/blog/:slug', async (c) => {
 
   const frontendUrl = getFrontendUrl();
 
-  let title = 'Prostanone Blog';
-  let description = 'Premium natural herbal supplement for prostate health.';
+  let title = 'Holis Botanicals Blog';
+  let description = 'Natural herbal wellness insights from Holis Botanicals.';
   let image = `${frontendUrl}/Prostanone.png`;
   let pageUrl = `${frontendUrl}/blog/${slug}`;
 
   try {
     const [post] = await db.select().from(blogPosts).where(eq(blogPosts.slug, slug));
     if (post) {
-      title = `${post.title} - Prostanone Blog`;
+      title = `${post.title} - Holis Botanicals Blog`;
       description = post.excerpt || post.title;
       image = post.coverImage || image;
     }
@@ -199,7 +190,7 @@ seo.get('/og/blog/:slug', async (c) => {
   <meta name="description" content="${escDesc}"/>
 
   <!-- Open Graph -->
-  <meta property="og:site_name" content="Prostanone"/>
+  <meta property="og:site_name" content="Holis Botanicals"/>
   <meta property="og:type" content="article"/>
   <meta property="og:title" content="${escTitle}"/>
   <meta property="og:description" content="${escDesc}"/>
@@ -212,20 +203,20 @@ seo.get('/og/blog/:slug', async (c) => {
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image"/>
-  <meta name="twitter:site" content="@Prostanone"/>
+  <meta name="twitter:site" content="@HolisBotanicals"/>
   <meta name="twitter:title" content="${escTitle}"/>
   <meta name="twitter:description" content="${escDesc}"/>
   <meta name="twitter:image" content="${escImage}"/>
   <meta name="twitter:image:alt" content="${escTitle}"/>
 
   <link rel="canonical" href="${escUrl}"/>
-
-  <!-- Redirect human visitors to the SPA -->
-  <meta http-equiv="refresh" content="0;url=${escUrl}"/>
-  <script>window.location.replace("${escUrl}");</script>
 </head>
 <body>
-  <p>Redirecting… <a href="${pageUrl}">Click here if not redirected.</a></p>
+  <article>
+    <h1>${escTitle}</h1>
+    <p>${escDesc}</p>
+    <p><a href="${escUrl}">Read the full article on Holis Botanicals</a></p>
+  </article>
 </body>
 </html>`;
 

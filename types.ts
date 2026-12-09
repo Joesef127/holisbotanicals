@@ -1,5 +1,7 @@
 export interface Testimonial {
   id: number;
+  productId?: 'prostanone' | 'menoset';
+  seedId?: string | null;
   name: string;
   age: number | null;
   location: string | null;
@@ -9,18 +11,19 @@ export interface Testimonial {
 
 export interface ProductPackage {
   id: string;
+  productId?: 'prostanone' | 'menoset';
   name: string;
   containers: number;
   price: number;
-  originalPrice?: number;
+  originalPrice?: number | null;
   description: string;
-  subtitle?: string;
+  subtitle?: string | null;
   savings?: number;
-  savingsText?: string;
-  badge?: string;
-  recommendedFor?: string;
-  deliveryText?: string;
-  usageNote?: string;
+  savingsText?: string | null;
+  badge?: string | null;
+  recommendedFor?: string | null;
+  deliveryText?: string | null;
+  usageNote?: string | null;
 }
 
 export interface QuizQuestion {

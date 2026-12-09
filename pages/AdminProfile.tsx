@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useDynamicTitle } from "../hooks/useDynamicTitle";
+import { useSeoMeta } from "../hooks/useSeoMeta";
 import { useAdminDashboard } from "../hooks/useAdminDashboard";
 import AdminHeader from "../components/admin/AdminHeader";
 import AdminStatCards from "../components/admin/AdminStatCards";
@@ -12,7 +12,12 @@ import Admin2FASetup from "../components/admin/Admin2FASetup";
 import { useAuth } from "@/context/AuthContext";
 
 const AdminProfile: React.FC = () => {
-  useDynamicTitle("Admin Dashboard");
+  useSeoMeta({
+    title: "Admin Dashboard",
+    description: "Restricted access.",
+    url: "/admin/profile",
+    noindex: true,
+  });
   const dash = useAdminDashboard();
   const { twoFactorEnabled, twoFactorMethod } = useAuth();
 

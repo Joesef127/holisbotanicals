@@ -1,11 +1,12 @@
-import { useState, useMemo } from 'react';
+﻿import { useState, useMemo } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PACKAGES, API_BASE } from '../lib/constants.ts';
+import { ProductPackage } from '../types';
 import { calcDeliveryFee } from '../utils/delivery';
 import { useApp } from '../context/AppContext';
 import { useModal } from '../context/ModalContext';
-import { useSendOrderNotification } from './useSendOrderNotification';
+import { loadKorapay } from '../lib/korapay';
 
 declare global {
   interface Window {
@@ -26,14 +27,6 @@ export interface FormState {
 
 const defaultPackageId = PACKAGES.find(p => p.badge === 'RECOMMENDED')?.id ?? PACKAGES[0].id;
 
-function generateOrderId(): string {
-  const now = new Date();
-  const day = String(now.getDate()).padStart(2, '0');
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const uniquePart = crypto.randomUUID().replace(/-/g, '').substring(0, 4).toUpperCase();
-  return `CTA-${day}${month}-${uniquePart}`;
-}
-
 export const INITIAL_FORM: FormState = {
   firstName: '',
   lastName: '',
@@ -48,18 +41,16 @@ export const INITIAL_FORM: FormState = {
 const INPUT_BASE =
   'w-full px-4 py-3 rounded-xl border text-sm focus:outline-none focus:ring-2 transition-colors';
 
-export function useFinalCTAForm() {
+export function useFinalCTAForm(packages?: ProductPackage[]) {
   const navigate = useNavigate();
   const { paymentMethod, setPaymentMethod, gatewayChoice, setGatewayChoice } = useApp();
   const { showAlert } = useModal();
-  const { sendNotification } = useSendOrderNotification();
   const [form, setForm] = useState<FormState>(INITIAL_FORM);
-  const [orderId] = useState(generateOrderId);
-  const [reference] = useState(() => `PR-${Date.now()}-${Math.floor(Math.random() * 1000)}`);
   const [loading, setLoading] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof FormState, string>>>({});
 
-  const selectedPkg = PACKAGES.find(p => p.id === form.packageId) ?? PACKAGES[0];
+  const packageList = packages && packages.length > 0 ? packages : PACKAGES;
+  const selectedPkg = packageList.find(p => p.id === form.packageId) ?? packageList[0];
 
   const deliveryFee = useMemo(
     () => calcDeliveryFee(form.state, form.address, selectedPkg.containers),
@@ -93,6 +84,7 @@ export function useFinalCTAForm() {
     if (form.firstName.trim().length < 2) errs.firstName = 'Enter your first name';
     if (form.lastName.trim().length < 2) errs.lastName = 'Enter your last name';
     if (!validatePhone(form.phone)) errs.phone = 'Enter a valid Nigerian number (e.g. 08012345678)';
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) errs.email = 'Enter a valid email address';
     if (form.address.trim().length < 10) errs.address = 'Enter a more detailed delivery address';
     setFieldErrors(errs);
     if (!paymentMethod) {
@@ -111,206 +103,111 @@ export function useFinalCTAForm() {
     if (!validate() || loading) return;
     setLoading(true);
 
-    const SHEETS_URL = import.meta.env.VITE_SHEETS_WEBHOOK_URL;
     const fullName = `${form.firstName.trim()} ${form.lastName.trim()}`;
-    const shippingAddress = `${form.address.trim()}, ${form.state}`;
-    const itemsOrdered = `1x ${selectedPkg.name} (₦${selectedPkg.price.toLocaleString()})`;
+    const method: 'cod' | 'payaza' | 'korapay' =
+      paymentMethod === 'online' ? (gatewayChoice === 'payaza' ? 'payaza' : 'korapay') : 'cod';
 
-    if (paymentMethod === 'online') {
-      const checkoutStep = gatewayChoice === 'payaza' ? 'payaza_payment_initiated' : 'korapay_payment_initiated';
-
-      // Fire-and-forget order log before payment redirect/modal
-      fetch(`${API_BASE}/api/orders`, {
+    try {
+      // Create the order once, server-side. The server computes the authoritative total.
+      const res = await fetch(`${API_BASE}/api/orders`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          orderId,
+          source: 'cta',
+          items: [{ packageId: selectedPkg.id, quantity: 1 }],
           name: fullName,
           email: form.email.trim().toLowerCase(),
           phone: form.phone.trim(),
           altPhone: form.altPhone.trim(),
-          shippingAddress,
-          itemsOrdered,
-          deliveryFee,
-          totalAmount: total,
-          paymentMethod: `Online (${gatewayChoice === 'payaza' ? 'Payaza' : 'KoraPay'})`,
-          paymentReference: reference,
-          paymentStatus: 'initiated',
-          checkoutStep,
+          address: form.address.trim(),
+          city: '',
+          state: form.state,
+          paymentMethod: method,
         }),
-      }).catch(err => console.error('[useFinalCTAForm] Failed to log initiated order:', err));
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err?.error ?? `Order failed (${res.status})`);
+      }
+      const order = (await res.json()) as { orderId: string; paymentReference: string; totalAmount: number };
 
-      if (gatewayChoice === 'payaza') {
+      if (method === 'cod') {
+        navigate('/thank-you', { state: { paymentMethod: 'cod', phone: form.phone.trim() } });
+        return;
+      }
+
+      const email = form.email.trim().toLowerCase() || 'sales@holisbotanicals.com';
+
+      if (method === 'payaza') {
         const [firstName, ...rest] = fullName.split(' ');
         const lastName = rest.join(' ') || firstName;
-        const redirectUrl = `${window.location.origin}/thank-you?paymentMethod=online&reference=${encodeURIComponent(reference)}`;
+        const redirectUrl = `${window.location.origin}/thank-you?paymentMethod=online&gateway=payaza&reference=${encodeURIComponent(order.paymentReference)}`;
 
-        const payazaUrl =
+        window.location.href =
           `https://business.payaza.africa/payment-page` +
           `?merchant_key=${encodeURIComponent(import.meta.env.VITE_PAYAZA_PUBLIC_KEY)}` +
           `&connection_mode=Live` +
-          `&checkout_amount=${encodeURIComponent(total)}` +
+          `&checkout_amount=${encodeURIComponent(order.totalAmount)}` +
           `&currency_code=NGN` +
-          `&email_address=${encodeURIComponent(form.email.trim().toLowerCase() || 'sales@holisbotanicals.com')}` +
+          `&email_address=${encodeURIComponent(email)}` +
           `&first_name=${encodeURIComponent(firstName)}` +
           `&last_name=${encodeURIComponent(lastName)}` +
           `&phone_number=${encodeURIComponent(form.phone.trim())}` +
-          `&transaction_reference=${encodeURIComponent(reference)}` +
+          `&transaction_reference=${encodeURIComponent(order.paymentReference)}` +
           `&redirect_url=${encodeURIComponent(redirectUrl)}`;
-
-        window.location.href = payazaUrl;
         return;
       }
 
-      if (!window.Korapay) {
-        showAlert({ title: 'Payment loading', message: 'Payment gateway is loading. Please try again in a moment.' });
-        setLoading(false);
-        return;
-      }
       const korapayPublicKey = import.meta.env.VITE_KORAPAY_PUBLIC_KEY;
-      if (!korapayPublicKey) {
+      try {
+        await loadKorapay();
+      } catch {
+        /* handled below */
+      }
+      if (!window.Korapay || !korapayPublicKey) {
         showAlert({ title: 'Payment unavailable', message: 'Online payment is temporarily unavailable. Please try again later.' });
         setLoading(false);
         return;
       }
       window.Korapay.initialize({
         key: korapayPublicKey,
-        amount: total,
+        amount: order.totalAmount,
         currency: 'NGN',
-        reference,
-        customer: {
-          name: fullName,
-          email: form.email.trim().toLowerCase() || 'sales@holisbotanicals.com',
-        },
+        reference: order.paymentReference,
+        customer: { name: fullName, email },
+        notification_url: `${API_BASE || window.location.origin}/api/payments/webhooks/korapay`,
         onClose: () => setLoading(false),
-        onSuccess: (data: any) => {
-          const successRequests: Promise<unknown>[] = [
-            sendNotification({
-              orderId,
-              name: fullName,
-              email: form.email.trim().toLowerCase() || 'sales@holisbotanicals.com',
-              phone: form.phone.trim(),
-              shippingAddress,
-              itemsOrdered,
-              subtotal: selectedPkg.price,
-              deliveryFee,
-              total,
-            }),
-            fetch(`${API_BASE}/api/orders`, {
+        onSuccess: async () => {
+          const ref = encodeURIComponent(order.paymentReference);
+          try {
+            const vr = await fetch(`${API_BASE}/api/payments/verify-korapay`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                orderId,
-                name: fullName,
-                email: form.email.trim().toLowerCase() || 'sales@holisbotanicals.com',
-                phone: form.phone.trim(),
-                altPhone: form.altPhone.trim(),
-                shippingAddress,
-                itemsOrdered,
-                deliveryFee,
-                totalAmount: total,
-                paymentMethod: 'Online (KoraPay)',
-                paymentReference: data?.reference || reference,
-                paymentStatus: data?.status || 'success',
-                checkoutStep: 'payment_completed',
-              }),
-            }),
-          ];
-          if (SHEETS_URL) {
-            successRequests.push(
-              fetch(SHEETS_URL, {
-                method: 'POST',
-                mode: 'no-cors',
-                headers: { 'Content-Type': 'text/plain' },
-                body: JSON.stringify({
-                  source: 'order',
-                  order_id: orderId,
-                  name: fullName,
-                  email: form.email.trim().toLowerCase(),
-                  phone: form.phone.trim(),
-                  alt_phone: form.altPhone.trim(),
-                  shipping_address: shippingAddress,
-                  items_ordered: itemsOrdered,
-                  delivery_fee: deliveryFee,
-                  total_amount: total,
-                  payment_method: 'Online (KoraPay)',
-                  checkout_step: 'payment_completed',
-                }),
-              }),
-            );
+              body: JSON.stringify({ reference: order.paymentReference }),
+            });
+            const data = await vr.json().catch(() => ({}));
+            if (vr.ok && data.status === 'success') {
+              navigate('/thank-you', { state: { paymentMethod: 'online' } });
+            } else {
+              const status = data.status === 'failed' || data.status === 'pending' ? data.status : 'error';
+              navigate(`/payment-status?status=${status}&gateway=korapay&reference=${ref}`);
+            }
+          } catch (err) {
+            console.error('[useFinalCTAForm] Verification failed:', err);
+            navigate(`/payment-status?status=error&gateway=korapay&reference=${ref}`);
           }
-          Promise.allSettled(successRequests).catch(err => console.error('[useFinalCTAForm] Failed to log completed order:', err));
-          navigate('/thank-you', { state: { paymentMethod: 'online' } });
         },
         onFailed: (_data: unknown) => {
           showAlert({ title: 'Payment failed', message: 'Payment failed. Please try again.' });
           setLoading(false);
         },
       });
-      return;
+    } catch (error) {
+      console.error('[useFinalCTAForm] Order error:', error);
+      showAlert({ title: 'Could not place order', message: error instanceof Error ? error.message : 'Something went wrong. Please try again.' });
+      setLoading(false);
     }
-
-    // COD — send notification and fire-and-forget both backend and Sheet, navigate immediately
-    const requests: Promise<unknown>[] = [
-      sendNotification({
-        orderId,
-        name: fullName,
-        email: form.email.trim().toLowerCase(),
-        phone: form.phone.trim(),
-        shippingAddress,
-        itemsOrdered,
-        subtotal: selectedPkg.price,
-        deliveryFee,
-        total,
-      }),
-      fetch(`${API_BASE}/api/orders`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          orderId,
-          name: fullName,
-          email: form.email.trim().toLowerCase(),
-          phone: form.phone.trim(),
-          altPhone: form.altPhone.trim(),
-          shippingAddress,
-          itemsOrdered,
-          deliveryFee,
-          totalAmount: total,
-          paymentMethod: 'Cash on Delivery (COD)',
-          checkoutStep: 'cod_order_placed',
-        }),
-      }),
-    ];
-
-    if (SHEETS_URL) {
-      requests.push(
-        fetch(SHEETS_URL, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'text/plain' },
-          body: JSON.stringify({
-            source: 'order',
-            order_id: orderId,
-            name: fullName,
-            email: form.email.trim().toLowerCase(),
-            phone: form.phone.trim(),
-            alt_phone: form.altPhone.trim(),
-            shipping_address: shippingAddress,
-            items_ordered: itemsOrdered,
-            delivery_fee: deliveryFee,
-            total_amount: total,
-            payment_method: 'Cash on Delivery (COD)',
-            checkout_step: 'cod_order_placed',
-          }),
-        }),
-      );
-    }
-
-    Promise.allSettled(requests).catch(err => console.error('COD order error:', err));
-
-    navigate('/thank-you', { state: { paymentMethod: 'cod', phone: form.phone.trim() } });
   };
-
   return {
     form,
     fieldErrors,

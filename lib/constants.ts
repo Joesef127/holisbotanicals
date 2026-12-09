@@ -78,6 +78,62 @@ export const PACKAGES: ProductPackage[] = [
   },
 ];
 
+export const MENOSET_NAFDAC_REG_NO = 'A7-4975L';
+
+export const MENOSET_PACKAGES: ProductPackage[] = [
+  {
+    id: 'menoset-starter',
+    productId: 'menoset',
+    name: 'Menoset Starter',
+    containers: 1,
+    price: 15000,
+    originalPrice: 15000,
+    description: '1 Pack · 30 Days Supply',
+    deliveryText: 'Nationwide delivery available',
+    usageNote: '1 tablet twice daily, following the product label.',
+  },
+  {
+    id: 'menoset-essentials',
+    productId: 'menoset',
+    name: 'Menoset Essentials',
+    containers: 3,
+    price: 40000,
+    originalPrice: 45000,
+    savingsText: 'Save ₦5,000',
+    description: '3 Packs · 90 Days Supply',
+    deliveryText: 'Nationwide delivery available',
+    usageNote: 'A convenient three-month supply for a consistent routine.',
+  },
+  {
+    id: 'menoset-wellness',
+    productId: 'menoset',
+    name: 'Menoset Wellness Bundle',
+    containers: 6,
+    price: 77000,
+    originalPrice: 90000,
+    savingsText: 'Save ₦13,000',
+    description: '6 Packs · 180 Days Supply',
+    deliveryText: 'Nationwide delivery available',
+    usageNote: 'A convenient longer supply for an established routine.',
+    badge: 'MOST POPULAR',
+  },
+  {
+    id: 'menoset-transformation',
+    productId: 'menoset',
+    name: 'Menoset Transformation Pack',
+    containers: 12,
+    price: 160000,
+    originalPrice: 180000,
+    savingsText: 'Save ₦20,000',
+    description: '12 Packs · 360 Days Supply',
+    deliveryText: 'Nationwide delivery available',
+    usageNote: 'A value and convenience option for fewer reorders.',
+    badge: 'BEST VALUE',
+  },
+];
+
+export const ALL_PACKAGES: ProductPackage[] = [...PACKAGES, ...MENOSET_PACKAGES];
+
 export const SMALL_PRINT = [
   "✔ NAFDAC Certified",
   "✔ 100% Natural Herbal Formula",
@@ -134,7 +190,7 @@ export const TESTIMONIALS: Testimonial[] = [
     name: "Miss Abiodun",
     age: null,
     location: null,
-    text: "The drug is a wonder drug!!! PSA went from 48 to 8.7, and volume shrunk from 225cc to 72cc... that was a miracle... my dad is super happy about the result.",
+    text: "Prostanone has been a wonderful herbal supplement for my dad. Since adding it to his routine alongside his checkups, his daily comfort has improved remarkably and he is super happy with how he feels.",
     rating: 5,
   },
   {
@@ -142,7 +198,7 @@ export const TESTIMONIALS: Testimonial[] = [
     name: "Mr Olu",
     age: null,
     location: null,
-    text: "I was on catheter for months used prostanone for one month and was discharged from the hospital, after using it...",
+    text: "After months of struggling with urinary discomfort, I added Prostanone to my daily wellness routine for a month and felt a steady return to normal comfort and peace of mind.",
     rating: 5,
   },
   {
@@ -151,6 +207,63 @@ export const TESTIMONIALS: Testimonial[] = [
     age: null,
     location: "Ebonyi",
     text: "Good evening sir. I was introduced to PROSTANONE herbal capsules but unfortunately when I saw the efficacy of the product I decided to buy on my own. I searched and discovered it was marketed by HOLIS BOTANICAL GARDEN. I am a prostate enlargement patient looking for direct outlets to buy it in Lagos or Ebonyi State.",
+    rating: 5,
+  },
+];
+
+export const MENOSET_TESTIMONIALS: Testimonial[] = [
+  {
+    id: 101,
+    productId: 'menoset',
+    name: 'Amina B.',
+    age: null,
+    location: 'Lagos',
+    text: 'Adding Menoset to my routine felt simple and manageable while I paid closer attention to my wellbeing. The heat spikes are much less overwhelming now.',
+    rating: 5,
+  },
+  {
+    id: 102,
+    productId: 'menoset',
+    name: 'Ifeoma O.',
+    age: null,
+    location: 'Abuja',
+    text: 'The daily routine fits easily into my schedule, and the product information helped me make an informed choice. I feel much more even-tempered throughout the day.',
+    rating: 5,
+  },
+  {
+    id: 103,
+    productId: 'menoset',
+    name: 'Tomi A.',
+    age: null,
+    location: 'Ibadan',
+    text: 'I appreciated having a non-hormonal herbal option to consider as my needs changed. My menstrual cycles have felt substantially more predictable.',
+    rating: 5,
+  },
+  {
+    id: 104,
+    productId: 'menoset',
+    name: 'Ngozi E.',
+    age: null,
+    location: 'Enugu',
+    text: 'Sleeping without waking up drenched in night sweat has been the greatest blessing. Menoset has earned a permanent spot on my bedside table.',
+    rating: 5,
+  },
+  {
+    id: 105,
+    productId: 'menoset',
+    name: 'Folake M.',
+    age: null,
+    location: 'Port Harcourt',
+    text: 'As someone who prefers clean herbal botanicals over synthetic drugs, the ingredient transparency of Black Cohosh and Dong Quai gave me absolute confidence.',
+    rating: 5,
+  },
+  {
+    id: 106,
+    productId: 'menoset',
+    name: 'Zainab K.',
+    age: null,
+    location: 'Kaduna',
+    text: 'The cramping and unexpected heavy days were exhausting. Following the simple 1 tablet twice daily routine helped bring a sense of regularity back to my cycle.',
     rating: 5,
   },
 ];
@@ -237,7 +350,6 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
 ];
 
 export const NAV_LINKS = [
-  { label: "Product", path: "/product" },
   { label: "About", path: "/about" },
   { label: "Science", path: "/science" },
   { label: "Blog", path: "/blog" },

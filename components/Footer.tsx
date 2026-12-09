@@ -12,7 +12,7 @@ const Footer: React.FC = () => {
           {/* Brand */}
           <div>
             <div className="flex items-center mb-6">
-              <img src={images.logo} alt="Prostanone Logo" className="h-10 w-auto brightness-0 invert" loading="lazy" />
+              <img src={images.logo} alt="Holis Botanicals Logo" className="h-10 w-auto brightness-0 invert" loading="lazy" />
             </div>
             <p className="text-gray-300 text-sm leading-relaxed mb-6">
               NAFDAC-certified herbal prostate health supplement. Restoring vitality and confidence for Nigerian men naturally.
@@ -77,8 +77,8 @@ const Footer: React.FC = () => {
         </div>
 
         <div className="border-t border-white/10 pt-8 mt-8 text-center max-w-4xl mx-auto">
-          <p className="text-gray-500 text-xs">
-            © {new Date().getFullYear()} Prostanone. NAFDAC Certified. All rights reserved. Distributed by Holis Botanical Gardens.
+          <p className="text-gray-300 text-xs">
+            © {new Date().getFullYear()} Holis Botanicals. NAFDAC Registered. All rights reserved. Distributed by Holis Botanical Gardens.
           </p>
         </div>
       </div>

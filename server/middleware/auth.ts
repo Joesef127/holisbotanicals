@@ -1,7 +1,9 @@
-import { Context, Next } from "hono";
+﻿import { Context, Next } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
+import { safeEqual } from "../utils/validation";
+import { cookieSameSite, getAllowedOrigins } from "../config";
 
 export interface AdminPayload {
   adminId: number;
@@ -48,10 +50,7 @@ function verifyTrustDeviceCookie(cookieValue: string, adminId: number): boolean 
       .update(payload)
       .digest("hex");
 
-    return crypto.timingSafeEqual(
-      Buffer.from(signature),
-      Buffer.from(expectedSignature),
-    );
+    return safeEqual(signature, expectedSignature);
   } catch {
     return false;
   }
@@ -83,6 +82,14 @@ export async function requireAdmin(c: Context<AdminEnv>, next: Next) {
     return c.json({ error: "Unauthorized" }, 401);
   }
 
+  // Enforce strict Origin validation on mutating admin requests (CSRF defence)
+  if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
+    const origin = c.req.header("Origin");
+    if (origin && !getAllowedOrigins().includes(origin) && new URL(c.req.url).origin !== origin) {
+      return c.json({ error: "Forbidden origin" }, 403);
+    }
+  }
+
   const payload = verifyJWT(token);
   if (!payload) {
     console.warn("requireAdmin: invalid or expired token", { ip: c.req.header("x-real-ip") });
@@ -103,7 +110,7 @@ export function setTrustDeviceCookie(c: Context, value: string): void {
   setCookie(c, "trust_device_token", value, {
     httpOnly: true,
     secure: true,
-    sameSite: process.env.NODE_ENV === "production" ? "None" : "Lax",
+    sameSite: cookieSameSite(),
     maxAge: 7 * 24 * 60 * 60,
     path: "/",
   });
@@ -113,7 +120,7 @@ export function clearTrustDeviceCookie(c: Context): void {
   deleteCookie(c, "trust_device_token", {
     httpOnly: true,
     secure: true,
-    sameSite: process.env.NODE_ENV === "production" ? "None" : "Lax",
+    sameSite: cookieSameSite(),
     path: "/",
   });
 }
@@ -122,7 +129,7 @@ export function setAdminTokenCookie(c: Context, token: string): void {
   setCookie(c, "admin_token", token, {
     httpOnly: true,
     secure: true,
-    sameSite: process.env.NODE_ENV === "production" ? "None" : "Lax",
+    sameSite: cookieSameSite(),
     maxAge: 60 * 60 * 24 * 7,
     path: "/",
   });
@@ -132,7 +139,7 @@ export function clearAdminTokenCookie(c: Context): void {
   deleteCookie(c, "admin_token", {
     httpOnly: true,
     secure: true,
-    sameSite: process.env.NODE_ENV === "production" ? "None" : "Lax",
+    sameSite: cookieSameSite(),
     path: "/",
   });
 }

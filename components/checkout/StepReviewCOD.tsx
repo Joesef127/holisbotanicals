@@ -1,11 +1,12 @@
 import React from 'react';
 import { ChevronLeft, Truck, ShieldCheck, Phone } from 'lucide-react';
 import Button from '../Button';
-import { PACKAGES } from '../../lib/constants';
-import type { CartItem } from '../../types';
+import { ALL_PACKAGES } from '../../lib/constants';
+import type { CartItem, ProductPackage } from '../../types';
 
 interface Props {
   cart: CartItem[];
+  packages?: ProductPackage[];
   phone: string;
   state: string;
   finalDeliveryFee: number;
@@ -17,6 +18,7 @@ interface Props {
 
 const StepReviewCOD: React.FC<Props> = ({
   cart,
+  packages = ALL_PACKAGES,
   phone,
   state,
   finalDeliveryFee,
@@ -66,7 +68,7 @@ const StepReviewCOD: React.FC<Props> = ({
     <div className="bg-gray-50 p-4 rounded-xl mb-6">
       <h3 className="font-semibold text-sm mb-3 text-gray-700">Order Summary</h3>
       {cart.map(item => {
-        const pkg = PACKAGES.find(p => p.id === item.packageId);
+        const pkg = packages.find(p => p.id === item.packageId);
         return pkg ? (
           <div key={item.packageId} className="flex justify-between text-sm mb-1">
             <span className="text-gray-600">

@@ -13,8 +13,8 @@ import StepReviewCOD from '../components/checkout/StepReviewCOD';
 
 // SEO for checkout (noindex this page as it's transactional)
 const checkoutMeta = {
-  title: "Checkout - Prostanone",
-  description: "Complete your Prostanone order securely. Multiple payment options available.",
+  title: "Checkout | Holis Botanicals",
+  description: "Complete your Holis Botanicals order securely. Multiple payment options available.",
   url: "/checkout",
   robots: "noindex",
 };
@@ -30,6 +30,7 @@ const Checkout: React.FC = () => {
   const navigate = useNavigate();
   const {
     cart,
+    allPackages,
     formData,
     step,
     setStep,
@@ -120,6 +121,7 @@ const Checkout: React.FC = () => {
               <motion.div key="step4-cod" {...slideVariants}>
                 <StepReviewCOD
                   cart={cart}
+                  packages={allPackages}
                   phone={formData.phone}
                   state={formData.state}
                   finalDeliveryFee={finalDeliveryFee}

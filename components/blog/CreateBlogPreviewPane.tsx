@@ -1,3 +1,4 @@
+﻿import DOMPurify from 'dompurify';
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Clock, Tag } from 'lucide-react';
@@ -54,7 +55,7 @@ const CreateBlogPreviewPane: React.FC<CreateBlogPreviewPaneProps> = ({
       </span>
     </div>
 
-    <div className="blog-content" dangerouslySetInnerHTML={{ __html: content }} />
+    <div className="blog-content" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(content) }} />
   </motion.div>
 );
 

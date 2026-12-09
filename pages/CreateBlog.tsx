@@ -1,5 +1,5 @@
 import React from 'react';
-import { useDynamicTitle } from '../hooks/useDynamicTitle';
+import { useSeoMeta } from '../hooks/useSeoMeta';
 import useCreateBlogForm from '../hooks/useCreateBlogForm';
 import CreateBlogTopBar from '../components/blog/CreateBlogTopBar';
 import CreateBlogPreviewPane from '../components/blog/CreateBlogPreviewPane';
@@ -7,14 +7,19 @@ import CreateBlogEditForm from '../components/blog/CreateBlogEditForm';
 
 const CreateBlog: React.FC = () => {
   const {
-    form, errors, saving, previewMode, setPreviewMode,
+    form, errors, saving, saveError, previewMode, setPreviewMode,
     imageMode, setImageMode, fileInputRef, fileWarning, setFileWarning,
     showTemplates, setShowTemplates, editorKey, readTime,
     availableCategories, isEditing,
     set, handleFileUpload, loadTemplate, handleSave, handleDelete, handleBackNavigation,
   } = useCreateBlogForm();
 
-  useDynamicTitle(isEditing ? 'Edit Post' : 'New Post');
+  useSeoMeta({
+    title: isEditing ? 'Edit Post' : 'New Post',
+    description: 'Restricted access.',
+    url: isEditing ? '/blog/edit' : '/blog/create',
+    noindex: true,
+  });
 
   return (
     <div className="min-h-screen bg-white pt-24">
@@ -27,6 +32,12 @@ const CreateBlog: React.FC = () => {
         onDelete={handleDelete}
         onSave={handleSave}
       />
+
+      {saveError && (
+        <div role="alert" className="max-w-4xl mx-auto mt-4 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+          {saveError}
+        </div>
+      )}
 
       {previewMode ? (
         <CreateBlogPreviewPane

@@ -118,3 +118,83 @@ export async function sendVerificationEmail(
     return false;
   }
 }
+
+export interface OrderEmailData {
+  orderId: string;
+  name: string;
+  email: string;
+  phone: string;
+  shippingAddress: string;
+  itemsOrdered: string;
+  deliveryFee: number;
+  totalAmount: number;
+  paymentMethod?: string | null;
+  notes?: string | null;
+}
+
+const naira = (n: number) => `₦${n.toLocaleString("en-NG")}`;
+
+/**
+ * Sends a Holis Botanicals-branded receipt to the customer and an alert to the sales inbox.
+ * Returns true if at least the customer receipt was sent.
+ */
+export async function sendOrderConfirmationEmail(order: OrderEmailData): Promise<boolean> {
+  const client = getResendClient();
+  if (!client) {
+    console.error("Email service not configured: missing RESEND_API_KEY or RESEND_FROM_EMAIL");
+    return false;
+  }
+  const salesEmail = process.env.SALES_NOTIFICATION_EMAIL || "sales@holisbotanicals.com";
+  const items = order.itemsOrdered
+    .split(", ")
+    .map((i) => `<li>${escapeHtml(i)}</li>`)
+    .join("");
+  const subtotal = order.totalAmount - order.deliveryFee;
+
+  const body = `
+    <div style="font-family: Arial, sans-serif; color:#333; max-width:560px; margin:0 auto; padding:20px;">
+      <h2 style="color:#00a86b;">Holis Botanicals</h2>
+      <p>Order <strong>${escapeHtml(order.orderId)}</strong></p>
+      <ul>${items}</ul>
+      <p>Subtotal: ${naira(subtotal)}<br/>Delivery: ${naira(order.deliveryFee)}<br/>
+      <strong>Total: ${naira(order.totalAmount)}</strong></p>
+      <p><strong>Payment:</strong> ${escapeHtml(order.paymentMethod ?? "")}</p>
+      <p><strong>Customer:</strong> ${escapeHtml(order.name)} · ${escapeHtml(order.phone)} · ${escapeHtml(order.email)}<br/>
+      <strong>Ship to:</strong> ${escapeHtml(order.shippingAddress)}</p>
+      ${order.notes ? `<p><strong>Notes:</strong> ${escapeHtml(order.notes)}</p>` : ""}
+    </div>`;
+
+  const customerEmail = order.email.trim();
+  const sendToCustomer =
+    customerEmail.length > 0 && customerEmail.toLowerCase() !== salesEmail.toLowerCase();
+
+  let customerOk = false;
+  if (sendToCustomer) {
+    try {
+      const customer = await client.resend.emails.send({
+        from: client.hostEmail,
+        to: customerEmail,
+        subject: `Your Holis Botanicals order ${order.orderId}`,
+        html: `${body}<p style="text-align:center;color:#666;font-size:12px;">Thank you for choosing Holis Botanicals. Questions? Contact ${escapeHtml(salesEmail)}.</p>`,
+      });
+      customerOk = !!customer?.data?.id;
+    } catch (error) {
+      console.error("Customer confirmation email failed:", error);
+    }
+  }
+
+  let salesOk = false;
+  try {
+    const sales = await client.resend.emails.send({
+      from: client.hostEmail,
+      to: salesEmail,
+      subject: `New order confirmed (ID: ${order.orderId})`,
+      html: body,
+    });
+    salesOk = !!sales?.data?.id;
+  } catch (error) {
+    console.error("Sales alert email failed:", error);
+  }
+
+  return sendToCustomer ? customerOk : salesOk;
+}

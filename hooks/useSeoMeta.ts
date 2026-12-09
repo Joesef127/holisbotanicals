@@ -5,6 +5,7 @@ import {
   generateOpenGraphTags,
   generateTwitterCardTags,
   injectSchema,
+  removeInjectedSchemas,
 } from '../lib/seo';
 
 /**
@@ -111,6 +112,8 @@ export function useSeoMeta(
       setMetaTag('robots', pageMeta.robots);
     } else if (pageMeta.noindex) {
       setMetaTag('robots', 'noindex, nofollow');
+    } else {
+      setMetaTag('robots', 'index, follow');
     }
 
     // Set canonical URL
@@ -133,15 +136,15 @@ export function useSeoMeta(
       });
     }
 
-    // Inject structured data schema
+    // Inject structured data schema (replace any prior page's schema)
+    removeInjectedSchemas();
     if (schema) {
       injectSchema(schema);
     }
 
-    // Cleanup: remove schema on unmount
+    // Cleanup: remove injected schema on unmount
     return () => {
-      // Meta tags will be updated by next page
-      // Schema scripts persist but next page will add its own
+      removeInjectedSchemas();
     };
   }, [pageMetaInput, schema, includeOG, includeTwitter]);
 }

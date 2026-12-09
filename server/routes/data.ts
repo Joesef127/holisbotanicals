@@ -1,293 +1,325 @@
-import { Hono } from 'hono';
-import { inArray, eq } from 'drizzle-orm';
+﻿import { Hono } from 'hono';
+import type { Context } from 'hono';
+import { inArray, isNull, and, sql, asc } from 'drizzle-orm';
 import { db } from '../db';
 import { orders, distributors, newsletterSubscribers, contactMessages } from '../db/schema';
 import { requireAdmin } from '../middleware/auth';
+import { rateLimit } from '../middleware/rateLimit';
+import { syncToSheet } from '../utils/sheets';
+import { sendOrderConfirmationEmail } from '../utils/email';
+import { isValidEmail, parseDeleteBody, parsePagination } from '../utils/validation';
+import {
+  validateOrderInput,
+  priceOrder,
+  generateOrderId,
+  generatePaymentReference,
+  PAYMENT_METHOD_LABEL,
+} from '../utils/orders';
 
 const data = new Hono();
+
+const publicFormLimit = rateLimit({ name: 'public-form', limit: 10, windowSeconds: 60 });
 
 // GET /api/ping — lightweight health check / keep-alive
 data.get('/ping', (c) => c.json({ ok: true }));
 
-// POST /api/orders — captures a new order from the frontend
-data.post('/orders', async (c) => {
-  const body = await c.req.json<{
-    orderId: string;
-    name: string;
-    email: string;
-    phone: string;
-    altPhone?: string;
-    shippingAddress: string;
-    notes?: string;
-    itemsOrdered: string;
-    deliveryFee: number;
-    totalAmount: number;
-    paymentMethod?: string;
-    paymentReference?: string;
-    paymentStatus?: string;
-    checkoutStep?: string;
-  }>();
+// POST /api/orders — creates an order with server-authoritative pricing.
+// Client-sent totals / statuses are ignored.
+data.post('/orders', publicFormLimit, async (c) => {
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body !== 'object') return c.json({ error: 'Invalid JSON body' }, 400);
 
-  if (!body.orderId) return c.json({ error: 'orderId is required' }, 400);
+  const parsed = validateOrderInput(body);
+  if ('error' in parsed) return c.json({ error: parsed.error }, 400);
+  const v = parsed.value;
 
-  const [created] = await db.insert(orders).values({
-    orderId: body.orderId,
-    name: body.name,
-    email: body.email,
-    phone: body.phone,
-    altPhone: body.altPhone,
-    shippingAddress: body.shippingAddress,
-    notes: body.notes,
-    itemsOrdered: body.itemsOrdered,
-    deliveryFee: body.deliveryFee ?? 0,
-    totalAmount: body.totalAmount ?? 0,
-    paymentMethod: body.paymentMethod,
-    paymentReference: body.paymentReference,
-    paymentStatus: body.paymentStatus,
-    checkoutStep: body.checkoutStep,
-  }).returning();
+  const priced = await priceOrder(v.items, v.state, v.address, v.city);
+  if ('error' in priced) return c.json({ error: priced.error }, 400);
 
-  return c.json(created, 201);
+  const isCod = v.paymentMethod === 'cod';
+  const orderId = generateOrderId(typeof body.source === 'string' && body.source === 'cta' ? 'CTA-' : '');
+  const paymentReference = generatePaymentReference();
+  const shippingAddress = [v.address, v.city, v.state].filter(Boolean).join(', ');
+
+  const [created] = await db
+    .insert(orders)
+    .values({
+      orderId,
+      name: v.name,
+      email: v.email,
+      phone: v.phone,
+      altPhone: v.altPhone || null,
+      shippingAddress,
+      notes: v.notes || null,
+      itemsOrdered: priced.itemsOrdered,
+      deliveryFee: priced.deliveryFee,
+      totalAmount: priced.totalAmount,
+      paymentMethod: PAYMENT_METHOD_LABEL[v.paymentMethod],
+      paymentReference,
+      paymentStatus: isCod ? 'cod_pending' : 'pending',
+      checkoutStep: isCod ? 'cod_order_placed' : `${v.paymentMethod}_payment_initiated`,
+    })
+    .returning();
+
+  if (isCod) {
+    // COD orders are confirmed on placement. Claim the email slot to avoid duplicates.
+    const emailSent = await sendOrderConfirmationEmail({
+      orderId,
+      name: v.name,
+      email: v.email,
+      phone: v.phone,
+      shippingAddress,
+      itemsOrdered: priced.itemsOrdered,
+      deliveryFee: priced.deliveryFee,
+      totalAmount: priced.totalAmount,
+      paymentMethod: PAYMENT_METHOD_LABEL.cod,
+      notes: v.notes,
+    });
+    if (emailSent) {
+      await db.update(orders).set({ confirmationEmailSent: true }).where(inArray(orders.id, [created.id]));
+    }
+  }
+
+  await syncToSheet({
+    source: 'order',
+    order_id: orderId,
+    name: v.name,
+    email: v.email,
+    phone: v.phone,
+    alt_phone: v.altPhone,
+    shipping_address: shippingAddress,
+    notes: v.notes,
+    items_ordered: priced.itemsOrdered,
+    delivery_fee: priced.deliveryFee,
+    total_amount: priced.totalAmount,
+    payment_method: PAYMENT_METHOD_LABEL[v.paymentMethod],
+    payment_reference: paymentReference,
+    payment_status: created.paymentStatus ?? '',
+    checkout_step: created.checkoutStep ?? '',
+  });
+
+  return c.json(
+    {
+      orderId,
+      paymentReference,
+      subtotal: priced.subtotal,
+      deliveryFee: priced.deliveryFee,
+      totalAmount: priced.totalAmount,
+      itemsOrdered: priced.itemsOrdered,
+    },
+    201,
+  );
 });
 
-// GET /api/orders — admin only
+// GET /api/orders — admin only (paginated, excludes soft-deleted)
 data.get('/orders', requireAdmin, async (c) => {
-  const rows = await db.select().from(orders).orderBy(orders.createdAt);
+  const { limit, offset } = parsePagination(c.req.query('page'), c.req.query('limit'));
+  const rows = await db
+    .select()
+    .from(orders)
+    .where(isNull(orders.deletedAt))
+    .orderBy(asc(orders.createdAt), asc(orders.id))
+    .limit(limit)
+    .offset(offset);
   return c.json(rows);
 });
 
-// DELETE /api/orders — admin only; body { ids?: number[] } or empty for all
-data.delete('/orders', requireAdmin, async (c) => {
-  const body = await c.req.json<{ ids?: number[] }>().catch(() => ({ ids: undefined }));
-  if (body.ids && body.ids.length > 0) {
-    await db.delete(orders).where(inArray(orders.id, body.ids));
-  } else {
-    await db.delete(orders);
+/**
+ * Shared handler for admin DELETE endpoints. Requires `{ ids: number[] }` (non-empty)
+ * or an explicit `{ clearAll: true }`; never defaults to wiping the table.
+ */
+async function handleDelete(
+  c: Context,
+  run: (ids: number[] | null) => Promise<unknown>,
+) {
+  const body = await c.req.json().catch(() => null);
+  const parsed = parseDeleteBody(body);
+  if (!parsed.ok) {
+    return c.json({ error: 'Provide a non-empty "ids" array or { "clearAll": true }' }, 400);
   }
+  await run(parsed.ids);
   return c.json({ success: true });
-});
+}
+
+// DELETE /api/orders — admin only; soft delete to preserve financial records
+data.delete('/orders', requireAdmin, (c) =>
+  handleDelete(c, (ids) =>
+    db
+      .update(orders)
+      .set({ deletedAt: new Date() })
+      .where(ids ? and(inArray(orders.id, ids), isNull(orders.deletedAt)) : isNull(orders.deletedAt)),
+  ),
+);
 
 // POST /api/distributors — public (form submission)
-data.post('/distributors', async (c) => {
-  const body = await c.req.json<{
-    fullName: string;
-    phone: string;
-    email: string;
-    state: string;
-    businessType?: string;
-    expectedMonthlyOrder?: string;
-    message?: string;
-  }>();
+data.post('/distributors', publicFormLimit, async (c) => {
+  const body = await c.req
+    .json<{
+      fullName: string;
+      phone: string;
+      email: string;
+      state: string;
+      businessType?: string;
+      expectedMonthlyOrder?: string;
+      message?: string;
+    }>()
+    .catch(() => null);
+  if (!body?.fullName || !body.phone || !isValidEmail(body.email) || !body.state) {
+    return c.json({ error: 'fullName, phone, a valid email and state are required' }, 400);
+  }
 
-  const [created] = await db.insert(distributors).values({
-    fullName: body.fullName,
-    phone: body.phone,
-    email: body.email,
-    state: body.state,
-    businessType: body.businessType,
-    expectedMonthlyOrder: body.expectedMonthlyOrder,
-    message: body.message,
-  }).returning();
+  const [created] = await db
+    .insert(distributors)
+    .values({
+      fullName: body.fullName.trim(),
+      phone: body.phone.trim(),
+      email: body.email.trim().toLowerCase(),
+      state: body.state,
+      businessType: body.businessType,
+      expectedMonthlyOrder: body.expectedMonthlyOrder,
+      message: body.message,
+    })
+    .returning();
+
+  await syncToSheet({
+    source: 'distributor',
+    full_name: created.fullName,
+    phone: created.phone,
+    email: created.email,
+    state: created.state,
+    business_type: created.businessType ?? '',
+    expected_monthly_order: created.expectedMonthlyOrder ?? '',
+    message: created.message ?? '',
+  });
 
   return c.json(created, 201);
 });
 
 // GET /api/distributors — admin only
 data.get('/distributors', requireAdmin, async (c) => {
-  const rows = await db.select().from(distributors).orderBy(distributors.createdAt);
+  const { limit, offset } = parsePagination(c.req.query('page'), c.req.query('limit'));
+  const rows = await db
+    .select()
+    .from(distributors)
+    .orderBy(asc(distributors.createdAt), asc(distributors.id))
+    .limit(limit)
+    .offset(offset);
   return c.json(rows);
 });
 
 // DELETE /api/distributors — admin only
-data.delete('/distributors', requireAdmin, async (c) => {
-  const body = await c.req.json<{ ids?: number[] }>().catch(() => ({ ids: undefined }));
-  if (body.ids && body.ids.length > 0) {
-    await db.delete(distributors).where(inArray(distributors.id, body.ids));
-  } else {
-    await db.delete(distributors);
-  }
-  return c.json({ success: true });
-});
+data.delete('/distributors', requireAdmin, (c) =>
+  handleDelete(c, (ids) =>
+    ids ? db.delete(distributors).where(inArray(distributors.id, ids)) : db.delete(distributors),
+  ),
+);
 
 // POST /api/subscribers — public (newsletter popup)
-data.post('/subscribers', async (c) => {
-  const body = await c.req.json<{ email: string; name?: string }>();
+data.post('/subscribers', publicFormLimit, async (c) => {
+  const body = await c.req.json<{ email: string; name?: string }>().catch(() => null);
 
-  if (!body.email) return c.json({ error: 'Email is required' }, 400);
+  if (!body || !isValidEmail(body.email)) return c.json({ error: 'A valid email is required' }, 400);
 
+  const email = body.email.toLowerCase().trim();
   const [created] = await db
     .insert(newsletterSubscribers)
-    .values({ email: body.email.toLowerCase().trim(), name: body.name })
+    .values({ email, name: body.name })
     .onConflictDoNothing()
     .returning();
+
+  if (created) await syncToSheet({ source: 'newsletter', email, name: body.name ?? '' });
 
   return c.json({ success: true, created: !!created });
 });
 
 // GET /api/subscribers — admin only
 data.get('/subscribers', requireAdmin, async (c) => {
-  const rows = await db.select().from(newsletterSubscribers).orderBy(newsletterSubscribers.createdAt);
+  const { limit, offset } = parsePagination(c.req.query('page'), c.req.query('limit'));
+  const rows = await db
+    .select()
+    .from(newsletterSubscribers)
+    .orderBy(asc(newsletterSubscribers.createdAt), asc(newsletterSubscribers.id))
+    .limit(limit)
+    .offset(offset);
   return c.json(rows);
 });
 
 // DELETE /api/subscribers — admin only
-data.delete('/subscribers', requireAdmin, async (c) => {
-  const body = await c.req.json<{ ids?: number[] }>().catch(() => ({ ids: undefined }));
-  if (body.ids && body.ids.length > 0) {
-    await db.delete(newsletterSubscribers).where(inArray(newsletterSubscribers.id, body.ids));
-  } else {
-    await db.delete(newsletterSubscribers);
-  }
-  return c.json({ success: true });
-});
+data.delete('/subscribers', requireAdmin, (c) =>
+  handleDelete(c, (ids) =>
+    ids
+      ? db.delete(newsletterSubscribers).where(inArray(newsletterSubscribers.id, ids))
+      : db.delete(newsletterSubscribers),
+  ),
+);
 
 // POST /api/contacts — public (contact form)
-data.post('/contacts', async (c) => {
-  const body = await c.req.json<{ name: string; email: string; message: string }>();
-  if (!body.name || !body.email || !body.message) return c.json({ error: 'All fields required' }, 400);
+data.post('/contacts', publicFormLimit, async (c) => {
+  const body = await c.req.json<{ name: string; email: string; message: string }>().catch(() => null);
+  if (!body?.name || !body.message || !isValidEmail(body.email)) {
+    return c.json({ error: 'name, a valid email and message are required' }, 400);
+  }
 
-  const [created] = await db.insert(contactMessages).values({
-    name: body.name.trim(),
-    email: body.email.trim().toLowerCase(),
-    message: body.message.trim(),
-  }).returning();
+  const [created] = await db
+    .insert(contactMessages)
+    .values({
+      name: body.name.trim(),
+      email: body.email.trim().toLowerCase(),
+      message: body.message.trim(),
+    })
+    .returning();
+
+  await syncToSheet({
+    source: 'contact',
+    name: created.name,
+    email: created.email,
+    message: created.message,
+  });
 
   return c.json(created, 201);
 });
 
 // GET /api/contacts — admin only
 data.get('/contacts', requireAdmin, async (c) => {
-  const rows = await db.select().from(contactMessages).orderBy(contactMessages.createdAt);
+  const { limit, offset } = parsePagination(c.req.query('page'), c.req.query('limit'));
+  const rows = await db
+    .select()
+    .from(contactMessages)
+    .orderBy(asc(contactMessages.createdAt), asc(contactMessages.id))
+    .limit(limit)
+    .offset(offset);
   return c.json(rows);
 });
 
 // DELETE /api/contacts — admin only
-data.delete('/contacts', requireAdmin, async (c) => {
-  const body = await c.req.json<{ ids?: number[] }>().catch(() => ({ ids: undefined }));
-  if (body.ids && body.ids.length > 0) {
-    await db.delete(contactMessages).where(inArray(contactMessages.id, body.ids));
-  } else {
-    await db.delete(contactMessages);
-  }
-  return c.json({ success: true });
-});
+data.delete('/contacts', requireAdmin, (c) =>
+  handleDelete(c, (ids) =>
+    ids ? db.delete(contactMessages).where(inArray(contactMessages.id, ids)) : db.delete(contactMessages),
+  ),
+);
 
-// GET /api/stats — admin only, returns counts for all entities
+// GET /api/stats — admin only, returns counts via SQL aggregates
 data.get('/stats', requireAdmin, async (c) => {
-  const [o, d, s, cm] = await Promise.all([
-    db.select().from(orders),
-    db.select().from(distributors),
-    db.select().from(newsletterSubscribers),
-    db.select().from(contactMessages),
+  const [[o], [d], [s], [cm]] = await Promise.all([
+    db
+      .select({
+        total: sql<number>`count(*)::int`,
+        paid: sql<number>`(count(*) filter (where ${orders.paymentStatus} in ('success','completed','paid') or ${orders.paymentMethod} = 'Cash on Delivery (COD)'))::int`,
+      })
+      .from(orders)
+      .where(isNull(orders.deletedAt)),
+    db.select({ n: sql<number>`count(*)::int` }).from(distributors),
+    db.select({ n: sql<number>`count(*)::int` }).from(newsletterSubscribers),
+    db.select({ n: sql<number>`count(*)::int` }).from(contactMessages),
   ]);
 
-  const paidOrders = o.filter(order =>
-    order.paymentStatus === 'success' ||
-    order.paymentStatus === 'completed' ||
-    order.paymentStatus === 'paid' ||
-    order.paymentMethod === 'Cash on Delivery (COD)'
-  );
-
   return c.json({
-    orders: o.length,
-    paidOrders: paidOrders.length,
-    distributors: d.length,
-    subscribers: s.length,
-    contacts: cm.length,
+    orders: o.total,
+    paidOrders: o.paid,
+    distributors: d.n,
+    subscribers: s.n,
+    contacts: cm.n,
   });
-});
-
-// GET /api/verify-payaza-transaction — verify Payaza payment using Secret Key
-// Query: ?reference=PR-xxx (transaction reference)
-// Returns: { status: 'success' | 'failed' | 'pending', message?: string, data?: {...} }
-data.get('/verify-payaza-transaction', async (c) => {
-  const reference = c.req.query('reference');
-
-  if (!reference) {
-    return c.json({ error: 'Missing transaction reference' }, 400);
-  }
-
-  const PAYAZA_SECRET_KEY = process.env.PAYAZA_SECRET_KEY;
-  if (!PAYAZA_SECRET_KEY) {
-    console.error('PAYAZA_SECRET_KEY not configured');
-    return c.json({ error: 'Payment gateway not configured' }, 500);
-  }
-
-  try {
-    // Encode the secret key in Base64 as required by Payaza
-    const encodedKey = Buffer.from(PAYAZA_SECRET_KEY).toString('base64');
-
-    // Call Payaza's transaction verification endpoint
-    // Docs: https://docs.payaza.africa/developers/apis/sdks/check-transaction-status
-    const payazaVerifyResponse = await fetch(
-      `https://api.payaza.africa/live/merchant-collection/transfer_notification_controller/merchant/transaction-query?merchant_reference=${encodeURIComponent(reference)}`,
-      {
-        method: 'GET',
-        headers: {
-          Authorization: `Payaza ${encodedKey}`,
-          'Content-Type': 'application/json',
-        },
-      },
-    ).then(res => res.json());
-
-    // Update the order's payment status in the database if found
-    const existingOrder = await db
-      .select()
-      .from(orders)
-      .where(eq(orders.paymentReference, reference))
-      .limit(1)
-      .then(rows => rows[0]);
-
-    if (existingOrder) {
-      let verifiedStatus = 'pending';
-
-      // Map Payaza transaction_status to our status
-      // Documented Payaza statuses: "Completed", "Pending", "Processing", "Failed", "Cancelled", "Reversed"
-      const txStatus = payazaVerifyResponse.data?.transaction_status;
-      if (txStatus === 'Completed') {
-        verifiedStatus = 'success';
-      } else if (txStatus === 'Failed' || txStatus === 'Cancelled' || txStatus === 'Reversed') {
-        verifiedStatus = 'failed';
-      } else if (txStatus === 'Pending' || txStatus === 'Processing') {
-        verifiedStatus = 'pending';
-      } else {
-        console.warn(`[payaza] Unknown transaction_status "${txStatus}" for reference ${reference}`);
-      }
-
-      // Update the order with verified status
-      await db
-        .update(orders)
-        .set({ 
-          paymentStatus: verifiedStatus, 
-          checkoutStep: `payment_${verifiedStatus}` 
-        })
-        .where(eq(orders.id, existingOrder.id));
-
-      return c.json({
-        status: verifiedStatus,
-        message: `Payment ${verifiedStatus}`,
-        transactionStatus: payazaVerifyResponse.data?.transaction_status,
-        amountReceived: payazaVerifyResponse.data?.amount_received,
-      });
-    }
-
-    return c.json(
-      {
-        status: 'unknown',
-        message: 'Transaction reference not found in system',
-      },
-      404,
-    );
-  } catch (error) {
-    console.error('Payaza verification error:', error);
-    return c.json(
-      {
-        error: 'Failed to verify payment',
-        message: error instanceof Error ? error.message : 'Unknown error',
-      },
-      500,
-    );
-  }
 });
 
 export default data;
