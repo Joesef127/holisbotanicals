@@ -59,31 +59,16 @@ const NewsletterPopup: React.FC = () => {
         setStatus('loading');
 
         try {
-            const SHEETS_URL = import.meta.env.VITE_SHEETS_WEBHOOK_URL;
-
-            await Promise.allSettled([
-                fetch(SHEETS_URL, {
-                    method: 'POST',
-                    mode: 'no-cors',
-                    headers: { 'Content-Type': 'text/plain' },
-                    body: JSON.stringify({
-                        name: name.trim(),
-                        email: email.trim().toLowerCase(),
-                        source: 'Newsletter Popup',
-                        message: '',
-                    }),
+            const res = await fetch(`${API_BASE}/api/subscribers`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    email: email.trim().toLowerCase(),
+                    name: name.trim(),
                 }),
-                fetch(`${API_BASE}/api/subscribers`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        email: email.trim().toLowerCase(),
-                        name: name.trim(),
-                    }),
-                }),
-            ]);
+            });
+            if (!res.ok) throw new Error(`Request failed: ${res.status}`);
 
-            // treat resolved as success
             setStatus('success');
             setTimeout(handleClose, 3000);
         } catch (error) {
@@ -129,7 +114,7 @@ const NewsletterPopup: React.FC = () => {
 
                                     <h2 className="text-2xl font-bold text-gray-900 mb-2">Get Health Tips & Offers</h2>
                                     <p className="text-gray-500 mb-8">
-                                        Subscribe to our newsletter and join thousands of men taking charge of their prostate health.
+                                        Subscribe to the Holis Botanicals newsletter for natural wellness insights, new articles, and exclusive offers.
                                     </p>
 
                                     {status === 'success' ? (

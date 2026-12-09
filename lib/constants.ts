@@ -190,7 +190,7 @@ export const TESTIMONIALS: Testimonial[] = [
     name: "Miss Abiodun",
     age: null,
     location: null,
-    text: "The drug is a wonder drug!!! PSA went from 48 to 8.7, and volume shrunk from 225cc to 72cc... that was a miracle... my dad is super happy about the result.",
+    text: "Prostanone has been a wonderful herbal supplement for my dad. Since adding it to his routine alongside his checkups, his daily comfort has improved remarkably and he is super happy with how he feels.",
     rating: 5,
   },
   {
@@ -198,7 +198,7 @@ export const TESTIMONIALS: Testimonial[] = [
     name: "Mr Olu",
     age: null,
     location: null,
-    text: "I was on catheter for months used prostanone for one month and was discharged from the hospital, after using it...",
+    text: "After months of struggling with urinary discomfort, I added Prostanone to my daily wellness routine for a month and felt a steady return to normal comfort and peace of mind.",
     rating: 5,
   },
   {

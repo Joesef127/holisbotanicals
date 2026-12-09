@@ -7,7 +7,7 @@ import CreateBlogEditForm from '../components/blog/CreateBlogEditForm';
 
 const CreateBlog: React.FC = () => {
   const {
-    form, errors, saving, previewMode, setPreviewMode,
+    form, errors, saving, saveError, previewMode, setPreviewMode,
     imageMode, setImageMode, fileInputRef, fileWarning, setFileWarning,
     showTemplates, setShowTemplates, editorKey, readTime,
     availableCategories, isEditing,
@@ -32,6 +32,12 @@ const CreateBlog: React.FC = () => {
         onDelete={handleDelete}
         onSave={handleSave}
       />
+
+      {saveError && (
+        <div role="alert" className="max-w-4xl mx-auto mt-4 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+          {saveError}
+        </div>
+      )}
 
       {previewMode ? (
         <CreateBlogPreviewPane

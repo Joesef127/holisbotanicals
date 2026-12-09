@@ -14,7 +14,8 @@ vi.mock('react-router-dom', async (importOriginal) => {
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  global.fetch = vi.fn();
+  // usePackages fetches live prices; fail the request so the hook falls back to static packages
+  global.fetch = vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) });
 });
 
 afterEach(() => {

@@ -108,7 +108,7 @@ const Menoset: React.FC = () => {
       <MenosetSocialProof />
       <MenosetFAQSection />
       <MenosetFinalCTA />
-      {/* <MenosetComplianceNotice /> */}
+      {<MenosetComplianceNotice />}
     </div>
   );
 };

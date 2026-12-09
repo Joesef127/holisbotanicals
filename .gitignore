@@ -43,3 +43,5 @@ build.zip
 
 /public/image_sequence
 public/content/Menoset_Website_Content-3.pdf
+
+*.tar.gz

@@ -11,6 +11,7 @@ import TestimonialsSection from "@/components/prostanone/TestimonialsSection";
 import PricingSection from "@/components/prostanone/PricingSection";
 import FAQSection from "@/components/prostanone/FAQSection";
 import FinalCTA from "@/components/prostanone/FinalCTA";
+import ProstanoneComplianceNotice from "@/components/prostanone/ProstanoneComplianceNotice";
 
 const Prostanone: React.FC = () => {
     useSeoMeta(
@@ -58,6 +59,7 @@ const Prostanone: React.FC = () => {
             <PricingSection />
             <FAQSection />
             <FinalCTA />
+            <ProstanoneComplianceNotice />
         </div>
     );
 };

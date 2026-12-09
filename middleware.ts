@@ -24,8 +24,6 @@ const SOCIAL_CRAWLERS = [
   'vkshare',
   'redditbot',
   'applebot',
-  'googlebot',
-  'bingbot',
   'embedly',
   'outbrain',
   'pinterest',

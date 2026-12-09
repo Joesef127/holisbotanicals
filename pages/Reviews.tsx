@@ -8,6 +8,7 @@ import { useModal } from '../context/ModalContext';
 import { Testimonial } from '../types';
 import { API_BASE } from '../lib/constants';
 import TestimonialEditModal from '../components/prostanone/TestimonialEditModal';
+import ProstanoneComplianceNotice from '../components/prostanone/ProstanoneComplianceNotice';
 import ReviewsSkeleton from '../components/skeleton-loaders/reviews/ReviewsSkeleton';
 
 /* ── Per-card admin menu ── */
@@ -168,6 +169,7 @@ const Reviews: React.FC = () => {
           onSaved={() => { setModalOpen(false); refetch(); }}
         />
       )}
+      <ProstanoneComplianceNotice />
     </div>
   );
 };

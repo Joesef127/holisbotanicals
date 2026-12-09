@@ -7,19 +7,19 @@
 const DEFAULT_FRONTEND_URL = 'https://holisbotanicals.com';
 const FRONTEND_URL: string = import.meta.env.VITE_FRONTEND_URL || DEFAULT_FRONTEND_URL;
 const SITE_LOGO_URL: string = `${FRONTEND_URL}/logo.png`;
-const SITE_DEFAULT_IMAGE_URL: string = `${FRONTEND_URL}/prostanone-home.jpg`;
+const SITE_DEFAULT_IMAGE_URL: string = `${FRONTEND_URL}/Prostanone.png`;
 
 export const SITE_CONFIG = {
-  name: 'Prostanone',
-  fullName: 'Prostanone | Premium Prostate Health',
+  name: 'Holis Botanicals',
+  fullName: 'Holis Botanicals | Natural Herbal Wellness Supplements',
   domain: FRONTEND_URL,
-  description: 'Premium natural herbal supplement for prostate health. NAFDAC certified, proven ingredients, 100% natural formula. Improve urinary function and prostate wellness.',
-  keywords: ['prostate health', 'prostate supplement', 'urinary health', 'NAFDAC certified', 'natural herbal supplement'],
+  description: 'NAFDAC-registered 100% natural herbal supplements for prostate health (Prostanone) and menopause support (Menoset) from Holis Botanicals.',
+  keywords: ['Holis Botanicals', 'Prostanone', 'Menoset', 'prostate health', 'menopause support', 'NAFDAC registered', 'natural herbal supplement'],
   logo: SITE_LOGO_URL,
   defaultImage: SITE_DEFAULT_IMAGE_URL,
   instagramHandle: 'prostanone',
-  twitterHandle: '@Prostanone',
-  supportEmail: 'prostanone@gmail.com',
+  twitterHandle: '@HolisBotanicals',
+  supportEmail: 'sales@holisbotanicals.com',
   locale: 'en_NG',
 };
 
@@ -291,6 +291,12 @@ export function generateLocalBusinessSchema(): Record<string, unknown> {
   });
 }
 
+/** Remove previously injected JSON-LD schema scripts. */
+export function removeInjectedSchemas(): void {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll('script[data-seo-schema]').forEach((el) => el.remove());
+}
+
 /**
  * Inject structured data into page head
  */
@@ -299,6 +305,7 @@ export function injectSchema(schema: Record<string, unknown>): void {
 
   const script = document.createElement('script');
   script.type = 'application/ld+json';
+  script.setAttribute('data-seo-schema', 'true');
   script.textContent = JSON.stringify(schema);
   document.head.appendChild(script);
 }

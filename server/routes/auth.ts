@@ -23,6 +23,15 @@ import {
 } from "../utils/2fa";
 import { sendVerificationEmail } from "../utils/email";
 import { sendVerificationSMS } from "../utils/sms";
+import { safeEqual } from "../utils/validation";
+import { rateLimit } from "../middleware/rateLimit";
+
+const MAX_OTP_ATTEMPTS = 5;
+const RESEND_COOLDOWN_MS = 60 * 1000;
+
+const loginLimiter = rateLimit({ name: "auth-login", limit: 10, windowSeconds: 15 * 60 });
+const verifyLimiter = rateLimit({ name: "auth-verify", limit: 20, windowSeconds: 15 * 60 });
+const resendLimiter = rateLimit({ name: "auth-resend", limit: 5, windowSeconds: 15 * 60 });
 
 if (!process.env.JWT_SECRET) throw new Error("JWT_SECRET is required");
 const jwtSecret = process.env.JWT_SECRET;
@@ -39,7 +48,7 @@ function hmacCode(code: string): string {
 // POST /api/auth/login
 // Step 1: Validate email + password, send verification code
 // Returns: { pendingVerification: true, method: 'email' | 'sms' }
-auth.post("/login", async (c) => {
+auth.post("/login", loginLimiter, async (c) => {
   try {
     const { email, password } = await c.req.json<{
       email: string;
@@ -126,6 +135,8 @@ auth.post("/login", async (c) => {
         verificationTokenExpiresAt: expiresAt,
         loginChallenge,
         loginChallengeExpiresAt: challengeExpiresAt,
+        failedOtpAttempts: 0,
+        lastOtpSentAt: new Date(),
       })
       .where(eq(admins.id, admin.id));
 
@@ -171,7 +182,7 @@ auth.post("/login", async (c) => {
 
 // POST /api/auth/verify-token
 // Step 2: Verify OTP code, issue JWT + optional trust device cookie
-auth.post("/verify-token", async (c) => {
+auth.post("/verify-token", verifyLimiter, async (c) => {
   try {
     const { email, verificationToken, trustThisDevice, loginChallenge } =
       await c.req.json<{
@@ -211,14 +222,18 @@ auth.post("/verify-token", async (c) => {
       !admin.loginChallenge ||
       !admin.loginChallengeExpiresAt ||
       Date.now() > admin.loginChallengeExpiresAt.getTime() ||
-      !crypto.timingSafeEqual(
-        Buffer.from(admin.loginChallenge),
-        Buffer.from(loginChallenge),
-      )
+      !safeEqual(admin.loginChallenge, loginChallenge)
     ) {
       return c.json(
         { error: "Invalid or expired login session. Please log in again." },
         401,
+      );
+    }
+
+    if (admin.failedOtpAttempts >= MAX_OTP_ATTEMPTS) {
+      return c.json(
+        { error: "Too many failed attempts. Please log in again." },
+        429,
       );
     }
 
@@ -227,16 +242,31 @@ auth.post("/verify-token", async (c) => {
     }
 
     const storedToken = admin.verificationToken;
-    const incomingHash = hmacCode(verificationToken);
+    const incomingHash = hmacCode(String(verificationToken));
 
-    if (
-      !storedToken ||
-      storedToken.length !== incomingHash.length ||
-      !crypto.timingSafeEqual(
-        Buffer.from(storedToken),
-        Buffer.from(incomingHash),
-      )
-    ) {
+    if (!storedToken || !safeEqual(storedToken, incomingHash)) {
+      const attempts = admin.failedOtpAttempts + 1;
+      if (attempts >= MAX_OTP_ATTEMPTS) {
+        // Lock out: invalidate the code and the login session, forcing a fresh login
+        await db
+          .update(admins)
+          .set({
+            failedOtpAttempts: attempts,
+            verificationToken: null,
+            verificationTokenExpiresAt: null,
+            loginChallenge: null,
+            loginChallengeExpiresAt: null,
+          })
+          .where(eq(admins.id, admin.id));
+        return c.json(
+          { error: "Too many failed attempts. Please log in again." },
+          429,
+        );
+      }
+      await db
+        .update(admins)
+        .set({ failedOtpAttempts: attempts })
+        .where(eq(admins.id, admin.id));
       return c.json({ error: "Invalid verification token" }, 401);
     }
 
@@ -248,6 +278,7 @@ auth.post("/verify-token", async (c) => {
         verificationTokenExpiresAt: null,
         loginChallenge: null, // ← consumed, can't be reused
         loginChallengeExpiresAt: null,
+        failedOtpAttempts: 0,
         lastLoginAt: new Date(),
       })
       .where(eq(admins.id, admin.id));
@@ -281,7 +312,7 @@ auth.post("/verify-token", async (c) => {
 // POST /api/auth/resend-code
 // Resends verification code without requiring password re-submission
 // Body: { email }
-auth.post("/resend-code", async (c) => {
+auth.post("/resend-code", resendLimiter, async (c) => {
   try {
     const { email, loginChallenge } = await c.req.json<{
       email: string;
@@ -307,12 +338,22 @@ auth.post("/resend-code", async (c) => {
       !admin.loginChallenge ||
       !admin.loginChallengeExpiresAt ||
       Date.now() > admin.loginChallengeExpiresAt.getTime() ||
-      !crypto.timingSafeEqual(
-        Buffer.from(admin.loginChallenge),
-        Buffer.from(loginChallenge),
-      )
+      !safeEqual(admin.loginChallenge, loginChallenge)
     ) {
       return c.json({ error: "Invalid or expired login session. Please log in again." }, 401);
+    }
+
+    // Server-side cooldown to prevent SMS toll fraud
+    if (admin.lastOtpSentAt) {
+      const elapsed = Date.now() - admin.lastOtpSentAt.getTime();
+      if (elapsed < RESEND_COOLDOWN_MS) {
+        const retryAfter = Math.ceil((RESEND_COOLDOWN_MS - elapsed) / 1000);
+        c.header("Retry-After", String(retryAfter));
+        return c.json(
+          { error: `Please wait ${retryAfter}s before requesting another code.` },
+          429,
+        );
+      }
     }
 
     const verificationCode = generateVerificationCode();
@@ -323,6 +364,7 @@ auth.post("/resend-code", async (c) => {
       .set({
         verificationToken: hmacCode(verificationCode),
         verificationTokenExpiresAt: expiresAt,
+        lastOtpSentAt: new Date(),
         // Challenge stays valid — resend doesn't consume it
       })
       .where(eq(admins.id, admin.id));
@@ -455,14 +497,7 @@ auth.post("/confirm-2fa", requireAdmin, async (c) => {
     const storedToken = row.verificationToken;
     const incomingHash = hmacCode(code);
 
-    if (
-        !storedToken ||
-        storedToken.length !== incomingHash.length ||
-        !crypto.timingSafeEqual(
-            Buffer.from(storedToken),
-            Buffer.from(incomingHash),
-        )
-    ) {
+    if (!storedToken || !safeEqual(storedToken, incomingHash)) {
       return c.json({ error: "Invalid verification code" }, 401);
     }
 

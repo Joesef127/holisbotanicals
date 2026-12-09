@@ -36,14 +36,22 @@ export function useAdminDashboard() {
 
   const fetchTab = useCallback((tab: Tab) => {
     setLoading(true);
-    fetch(`${API_BASE}/api/${tab}`, {
-      credentials: 'include',
-    })
-      .then((r) => r.json())
-      .then((rows: Record<string, unknown>[]) => {
-        setData((prev) => ({ ...prev, [tab]: rows }));
-        setFetched((prev) => new Set(prev).add(tab));
-      })
+    const PAGE_SIZE = 200;
+    (async () => {
+      const all: Record<string, unknown>[] = [];
+      for (let page = 1; page <= 50; page++) {
+        const r = await fetch(`${API_BASE}/api/${tab}?page=${page}&limit=${PAGE_SIZE}`, {
+          credentials: 'include',
+        });
+        if (!r.ok) throw new Error(`${r.status}`);
+        const rows = (await r.json()) as Record<string, unknown>[];
+        all.push(...rows);
+        if (rows.length < PAGE_SIZE) break;
+      }
+      setData((prev) => ({ ...prev, [tab]: all }));
+      setFetched((prev) => new Set(prev).add(tab));
+    })()
+      .catch((err) => console.error('Failed to load', tab, err))
       .finally(() => setLoading(false));
   }, []);
 
@@ -107,12 +115,17 @@ export function useAdminDashboard() {
 
   const doDelete = async (ids?: number[]) => {
     setDeleting(true);
-    await fetch(`${API_BASE}/api/${activeTab}`, {
-      method: 'DELETE',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json'},
-      body: JSON.stringify(ids ? { ids } : {}),
-    }).catch(() => {});
+    try {
+      const res = await fetch(`${API_BASE}/api/${activeTab}`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(ids ? { ids } : { clearAll: true }),
+      });
+      if (!res.ok) window.alert('Delete failed. Please try again.');
+    } catch {
+      window.alert('Delete failed. Please check your connection and try again.');
+    }
     setSelected(new Set());
     setConfirmClear(null);
     await Promise.all([fetchTab(activeTab), fetchStats()]);

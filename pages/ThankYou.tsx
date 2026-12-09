@@ -1,8 +1,7 @@
-import React, { useEffect } from 'react';
+﻿import React, { useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useSeoMeta } from '../hooks/useSeoMeta';
-import { useSendOrderNotification } from '../hooks/useSendOrderNotification';
 import { API_BASE } from '../lib/constants';
 import OrderHeader from '../components/thank-you/OrderHeader';
 import OrderInfoSection from '../components/thank-you/OrderInfoSection';
@@ -11,8 +10,8 @@ import ThankYouSkeleton from '../components/skeleton-loaders/thank-you/ThankYouS
 
 const ThankYou: React.FC = () => {
   useSeoMeta({
-    title: "Order Confirmed - Thank You | Prostanone",
-    description: "Thank you for your order! Your Prostanone supplement is being prepared. Track your order status.",
+    title: "Order Confirmed - Thank You | Holis Botanicals",
+    description: "Thank you for your order! Your Holis Botanicals order is being prepared. Track your order status.",
     url: "/thank-you",
     robots: "noindex",
   });
@@ -20,59 +19,53 @@ const ThankYou: React.FC = () => {
   const { clearCart } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
-  const { sendNotification } = useSendOrderNotification();
   const { paymentMethod: stateMethod, phone } = (location.state ?? {}) as { paymentMethod?: string; phone?: string };
 
   // Payaza redirects here with ?paymentMethod=online&reference=PR-xxx — verify before showing success
-  const queryMethod = new URLSearchParams(location.search).get('paymentMethod') ?? undefined;
-  const reference = new URLSearchParams(location.search).get('reference') ?? undefined;
+  const searchParams = new URLSearchParams(location.search);
+  const queryMethod = searchParams.get('paymentMethod') ?? undefined;
+  const reference = searchParams.get('reference') ?? undefined;
+  const gateway = searchParams.get('gateway') === 'korapay' ? 'korapay' : 'payaza';
   const paymentMethod = stateMethod ?? queryMethod;
   const isCOD = paymentMethod === 'cod';
 
-  const [verifying, setVerifying] = React.useState(
-    paymentMethod === 'online' && !!reference && !stateMethod,
-  );
+  const needsVerification = paymentMethod === 'online' && !!reference && !stateMethod;
+  const [verifying, setVerifying] = React.useState(needsVerification);
+  const hasVerifiedRef = useRef(false);
 
   useEffect(() => {
-    if (paymentMethod === 'online' && reference && !stateMethod) {
-      // Payaza redirect — verify before treating as success
-      fetch(`${API_BASE}/api/verify-payaza-transaction?reference=${encodeURIComponent(reference)}`)
+    if (needsVerification && reference) {
+      // Verify at most once per mount (the server sends the confirmation email)
+      if (hasVerifiedRef.current) return;
+      hasVerifiedRef.current = true;
+
+      fetch(`${API_BASE}/api/payments/verify-${gateway}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reference }),
+      })
         .then(res => {
           if (!res.ok) throw new Error(`${res.status}`);
           return res.json();
         })
         .then(data => {
           if (data.status === 'success') {
-            // Send notification on successful payment verification
-            sendNotification({
-              orderId: data.orderId,
-              name: data.name,
-              email: data.email,
-              phone: data.phone,
-              shippingAddress: data.shippingAddress,
-              itemsOrdered: data.itemsOrdered,
-              subtotal: data.subtotal,
-              deliveryFee: data.deliveryFee,
-              total: data.total,
-            }).catch(err => console.error('Notification error after Payaza verification:', err));
             clearCart();
             setVerifying(false);
           } else {
-            // Not a success — send to payment status page with the actual status
             const status = data.status === 'failed' || data.status === 'pending' ? data.status : 'error';
-            navigate(`/payment-status?status=${status}&reference=${encodeURIComponent(reference)}`, { replace: true });
+            navigate(`/payment-status?status=${status}&reference=${encodeURIComponent(reference)}&gateway=${gateway}`, { replace: true });
           }
         })
         .catch((err) => {
           console.error('Payment verification failed:', err);
-          navigate(`/payment-status?status=error&reference=${encodeURIComponent(reference)}`, { replace: true });
+          navigate(`/payment-status?status=error&reference=${encodeURIComponent(reference)}&gateway=${gateway}`, { replace: true });
         });
-    } else {
-      // KoraPay (stateMethod) or COD — already confirmed on client side
+    } else if (!needsVerification) {
+      // COD or already-verified KoraPay — order was confirmed server-side
       clearCart();
     }
-  }, [paymentMethod, reference, stateMethod, clearCart, navigate, sendNotification]);
-
+  }, [needsVerification, reference, gateway, clearCart, navigate]);
   if (verifying) return <ThankYouSkeleton />;
 
   return (

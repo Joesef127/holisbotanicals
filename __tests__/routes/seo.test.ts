@@ -1,129 +1,115 @@
+// @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const mockSelect = vi.fn();
+
+vi.mock('../../server/db', () => ({
+  db: {
+    select: () => mockSelect(),
+  },
+}));
+
 import seo from '../../server/routes/seo';
+import middleware from '../../middleware';
 
-/**
- * SEO Routes Tests
- * Note: Since Hono routers don't expose routes as an array,
- * we test the route handlers and XML generation functions directly
- * by importing and testing the underlying functions.
- */
+describe('SEO Routes & Edge Middleware', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
 
-describe('SEO XML Generation Functions', () => {
-  describe('Sitemap Index', () => {
-    it('should generate valid sitemap index XML', () => {
-      const baseUrl = 'https://holisbotanicals.com';
-      const sitemaps = [
-        { url: `${baseUrl}/api/sitemap-static.xml` },
-        { url: `${baseUrl}/api/sitemap-blog.xml` },
-      ];
-
-      // Build simple XML
-      const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${sitemaps.map(s => `  <sitemap><loc>${s.url}</loc></sitemap>`).join('\n')}
-</sitemapindex>`;
+  describe('Sitemaps (seo.request)', () => {
+    it('GET /sitemap.xml points to /sitemap-static.xml and /sitemap-blog.xml without /api/', async () => {
+      const res = await seo.request('/sitemap.xml');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toContain('application/xml');
+      const xml = await res.text();
 
       expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
       expect(xml).toContain('<sitemapindex');
-      expect(xml).toContain('<sitemap>');
-      expect(xml).toContain('<loc>');
-      expect(xml).toContain('sitemap-static.xml');
-      expect(xml).toContain('sitemap-blog.xml');
-      expect(xml).not.toContain('<priority>'); // Sitemap index should not have priority
+      expect(xml).toContain('/sitemap-static.xml</loc>');
+      expect(xml).toContain('/sitemap-blog.xml</loc>');
+      expect(xml).not.toContain('/api/sitemap-');
     });
 
-    it('should include both static and blog sitemaps', () => {
-      const baseUrl = 'https://holisbotanicals.com';
-      const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <sitemap><loc>${baseUrl}/api/sitemap-static.xml</loc></sitemap>
-  <sitemap><loc>${baseUrl}/api/sitemap-blog.xml</loc></sitemap>
-</sitemapindex>`;
+    it('GET /sitemap-static.xml returns valid XML with static pages', async () => {
+      const res = await seo.request('/sitemap-static.xml');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toContain('application/xml');
+      const xml = await res.text();
 
-      const sitemapStaticMatch = xml.match(/<loc>.*sitemap-static\.xml<\/loc>/);
-      const sitemapBlogMatch = xml.match(/<loc>.*sitemap-blog\.xml<\/loc>/);
-
-      expect(sitemapStaticMatch).toBeDefined();
-      expect(sitemapBlogMatch).toBeDefined();
-    });
-  });
-
-  describe('Static Sitemap', () => {
-    it('should have valid XML structure', () => {
-      const pages = [
-        { loc: 'https://holisbotanicals.com/', changefreq: 'daily', priority: '1.0' },
-        { loc: 'https://holisbotanicals.com/about', changefreq: 'monthly', priority: '0.8' },
-        { loc: 'https://holisbotanicals.com/prostanone', changefreq: 'weekly', priority: '0.9' },
-        { loc: 'https://holisbotanicals.com/blog', changefreq: 'weekly', priority: '0.8' },
-        { loc: 'https://holisbotanicals.com/quiz', changefreq: 'monthly', priority: '0.7' },
-      ];
-
-      const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${pages.map(page => `  <url>
-    <loc>${page.loc}</loc>
-    <changefreq>${page.changefreq}</changefreq>
-    <priority>${page.priority}</priority>
-  </url>`).join('\n')}
-</urlset>`;
-
-      expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
       expect(xml).toContain('<urlset');
-      expect(xml).toContain('<loc>');
-      expect(xml).toContain('<changefreq>');
-      expect(xml).toContain('<priority>');
-
-      // Check for key static pages
-      expect(xml).toContain('holisbotanicals.com/');
-      expect(xml).toContain('holisbotanicals.com/about');
-      expect(xml).toContain('holisbotanicals.com/prostanone');
-      expect(xml).toContain('holisbotanicals.com/blog');
-      expect(xml).toContain('holisbotanicals.com/quiz');
+      expect(xml).toContain('/prostanone</loc>');
+      expect(xml).toContain('/menoset</loc>');
+      expect(xml).toContain('/blog</loc>');
+      expect(xml).toContain('/quiz</loc>');
     });
 
-    it('should have valid priority values (0.0-1.0)', () => {
-      const pages = [
-        { loc: 'https://holisbotanicals.com/', priority: '1.0' },
-        { loc: 'https://holisbotanicals.com/about', priority: '0.8' },
-        { loc: 'https://holisbotanicals.com/prostanone', priority: '0.9' },
-      ];
-
-      pages.forEach(page => {
-        const priority = parseFloat(page.priority);
-        expect(priority).toBeGreaterThanOrEqual(0.0);
-        expect(priority).toBeLessThanOrEqual(1.0);
+    it('GET /sitemap-blog.xml returns valid XML for blog posts', async () => {
+      mockSelect.mockReturnValueOnce({
+        from: () => ({
+          orderBy: () => Promise.resolve([
+            {
+              slug: 'prostate-wellness-guide',
+              createdAt: new Date('2026-04-01T00:00:00Z'),
+              updatedAt: new Date('2026-04-02T00:00:00Z'),
+            },
+          ]),
+        }),
       });
+
+      const res = await seo.request('/sitemap-blog.xml');
+      expect(res.status).toBe(200);
+      const xml = await res.text();
+
+      expect(xml).toContain('<urlset');
+      expect(xml).toContain('/blog/prostate-wellness-guide</loc>');
+      expect(xml).toContain('<lastmod>2026-04-02</lastmod>');
     });
   });
 
-  describe('Blog Sitemap', () => {
-    it('should return valid XML even with empty blog array', () => {
-      const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-</urlset>`;
+  describe('OG Blog Handler (/og/blog/:slug)', () => {
+    it('renders semantic article HTML without meta refresh or JS redirect and escapes URLs', async () => {
+      mockSelect.mockReturnValueOnce({
+        from: () => ({
+          where: () => Promise.resolve([
+            {
+              slug: 'sample-post',
+              title: 'Natural Prostate Care',
+              excerpt: 'A concise guide to prostate wellness.',
+              coverImage: 'https://holisbotanicals.com/cover.jpg',
+            },
+          ]),
+        }),
+      });
 
-      expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
-      expect(xml).toContain('<urlset');
-      expect(xml).toContain('</urlset>');
+      const res = await seo.request('/og/blog/sample-post?q=1&x="y"');
+      expect(res.status).toBe(200);
+      const html = await res.text();
+
+      expect(html).toContain('<article>');
+      expect(html).toContain('Natural Prostate Care');
+      expect(html).toContain('property="og:site_name" content="Holis Botanicals"');
+      expect(html).not.toContain('http-equiv="refresh"');
+      expect(html).not.toContain('window.location.replace');
     });
 
-    it('should support blog posts when implemented', () => {
-      // This is a placeholder test for when blog posts are added
-      const mockBlogPost = {
-        loc: 'https://holisbotanicals.com/blog/post-slug',
-        lastmod: '2024-03-15',
-        changefreq: 'monthly',
-        priority: '0.7',
-      };
+    it('escapes special characters in slug href', async () => {
+      mockSelect.mockReturnValueOnce({
+        from: () => ({
+          where: () => Promise.resolve([]),
+        }),
+      });
 
-      expect(mockBlogPost.loc).toBeDefined();
-      expect(mockBlogPost.priority).toBeDefined();
-      expect(parseFloat(mockBlogPost.priority)).toBeLessThanOrEqual(1);
+      const res = await seo.request('/og/blog/test%22%3E%3Cscript%3E');
+      expect(res.status).toBe(200);
+      const html = await res.text();
+
+      expect(html).not.toContain('<script>');
     });
   });
 
   describe('Robots.txt', () => {
-    it('should return valid robots.txt content without disclosing private routes', async () => {
+    it('returns valid robots.txt content without disclosing private routes', async () => {
       const res = await seo.request('/robots.txt');
       expect(res.status).toBe(200);
       const robots = await res.text();
@@ -139,43 +125,38 @@ ${pages.map(page => `  <url>
     });
   });
 
-  describe('XML Escaping', () => {
-    it('should properly escape XML special characters', () => {
-      const escapeXml = (str: string): string => {
-        return str
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;')
-          .replace(/'/g, '&apos;');
-      };
+  describe('Edge Middleware (crawler routing)', () => {
+    it('rewrites social crawlers (WhatsApp, Twitterbot) to /api/og/blog/:slug', async () => {
+      const fetchSpy = vi.fn().mockResolvedValue(new Response('<html></html>', { status: 200 }));
+      global.fetch = fetchSpy;
 
-      const url = 'https://example.com/page?param=1&other=2';
-      const escaped = escapeXml(url);
-
-      expect(escaped).toBe('https://example.com/page?param=1&amp;other=2');
-      expect(escaped).not.toContain('&other');
-      expect(escaped).toContain('&amp;');
+      for (const ua of ['WhatsApp/2.23', 'Twitterbot/1.0']) {
+        const req = new Request('https://www.holisbotanicals.com/blog/my-post', {
+          headers: { 'user-agent': ua },
+        });
+        const res = await middleware(req);
+        expect(res).toBeDefined();
+        expect(fetchSpy).toHaveBeenCalled();
+        const fetchedReq = fetchSpy.mock.calls[fetchSpy.mock.calls.length - 1][0] as Request;
+        expect(fetchedReq.url).toBe('https://www.holisbotanicals.com/api/og/blog/my-post');
+      }
     });
 
-    it('should handle multiple special characters', () => {
-      const escapeXml = (str: string): string => {
-        return str
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;')
-          .replace(/'/g, '&apos;');
-      };
+    it('passes Googlebot and Bingbot through to the SPA (returns undefined)', async () => {
+      const fetchSpy = vi.fn();
+      global.fetch = fetchSpy;
 
-      const text = `Title with "quotes" & 'apostrophes' <special> characters`;
-      const escaped = escapeXml(text);
-
-      expect(escaped).toContain('&quot;');
-      expect(escaped).toContain('&amp;');
-      expect(escaped).toContain('&apos;');
-      expect(escaped).toContain('&lt;');
-      expect(escaped).toContain('&gt;');
+      for (const ua of [
+        'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+        'Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)',
+      ]) {
+        const req = new Request('https://www.holisbotanicals.com/blog/my-post', {
+          headers: { 'user-agent': ua },
+        });
+        const res = await middleware(req);
+        expect(res).toBeUndefined();
+      }
+      expect(fetchSpy).not.toHaveBeenCalled();
     });
   });
 });

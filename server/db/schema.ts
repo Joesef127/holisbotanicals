@@ -1,4 +1,4 @@
-import { pgTable, serial, varchar, integer, text, timestamp, boolean } from 'drizzle-orm/pg-core';
+import { pgTable, serial, varchar, integer, text, timestamp, boolean, index } from 'drizzle-orm/pg-core';
 
 export const admins = pgTable('admins', {
   id: serial('id').primaryKey(),
@@ -15,6 +15,8 @@ export const admins = pgTable('admins', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
   loginChallenge: varchar('login_challenge', { length: 64 }),
   loginChallengeExpiresAt: timestamp('login_challenge_expires_at'),
+  failedOtpAttempts: integer('failed_otp_attempts').default(0).notNull(),
+  lastOtpSentAt: timestamp('last_otp_sent_at'),
 });
 
 export const prostanonePackages = pgTable('prostanone_packages', {
@@ -92,8 +94,13 @@ export const orders = pgTable('orders', {
   paymentStatus: varchar('payment_status', { length: 50 }),
   checkoutStep: varchar('checkout_step', { length: 50 }),
   reminderSent: boolean('reminder_sent').default(false),
+  confirmationEmailSent: boolean('confirmation_email_sent').default(false).notNull(),
+  deletedAt: timestamp('deleted_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (t) => [
+  index('orders_payment_reference_idx').on(t.paymentReference),
+  index('orders_created_at_idx').on(t.createdAt),
+]);
 
 export const distributors = pgTable('distributors', {
   id: serial('id').primaryKey(),

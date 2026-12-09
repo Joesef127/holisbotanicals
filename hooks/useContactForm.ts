@@ -15,8 +15,6 @@ interface FieldErrors {
 
 export type SubmitStatus = 'idle' | 'loading' | 'success' | 'error';
 
-const VITE_SHEETS_WEBHOOK_URL = import.meta.env.VITE_SHEETS_WEBHOOK_URL;
-
 const useContactForm = () => {
   const [form, setForm] = useState<FormState>({ name: '', email: '', message: '' });
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -48,29 +46,16 @@ const useContactForm = () => {
     if (!validate()) return;
     setStatus('loading');
     try {
-      const payload = {
-        name: form.name.trim(),
-        email: form.email.trim().toLowerCase(),
-        message: form.message.trim(),
-        source: 'Contact Form',
-        date: new Date(new Date().getTime() + 1 * 60 * 60 * 1000)
-          .toISOString()
-          .replace('Z', '+01:00'),
-      };
-
-      await Promise.allSettled([
-        fetch(VITE_SHEETS_WEBHOOK_URL, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'text/plain' },
-          body: JSON.stringify(payload),
+      const res = await fetch(`${API_BASE}/api/contacts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: form.name.trim(),
+          email: form.email.trim().toLowerCase(),
+          message: form.message.trim(),
         }),
-        fetch(`${API_BASE}/api/contacts`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: payload.name, email: payload.email, message: payload.message }),
-        }),
-      ]);
+      });
+      if (!res.ok) throw new Error(`Request failed: ${res.status}`);
 
       setStatus('success');
       setForm({ name: '', email: '', message: '' });

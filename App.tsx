@@ -59,6 +59,7 @@ const BlogPost = lazy(() => import("./pages/BlogPost"));
 const CreateBlog = lazy(() => import("./pages/CreateBlog"));
 const AdminLogin = lazy(() => import("./pages/AdminLogin"));
 const AdminProfile = lazy(() => import("./pages/AdminProfile"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 
 // Wake up Render backend on first load (prevents cold-start delay on first real request)
 if (API_BASE) {
@@ -281,6 +282,14 @@ const App: React.FC = () => {
                             <ProtectedRoute>
                               <AdminProfile />
                             </ProtectedRoute>
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="*"
+                        element={
+                          <Suspense fallback={<Skeleton className="min-h-screen w-full" />}>
+                            <NotFound />
                           </Suspense>
                         }
                       />

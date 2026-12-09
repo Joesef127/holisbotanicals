@@ -128,7 +128,7 @@ packagesRoute.delete('/:id', requireAdmin, async (c) => {
   let productId = c.req.query('productId');
   if (!productId) {
     try {
-      const body = await c.req.json<{ productId?: string }>().catch(() => ({}));
+      const body = await c.req.json<{ productId?: string }>().catch((): { productId?: string } => ({}));
       productId = body?.productId;
     } catch {}
   }

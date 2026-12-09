@@ -34,6 +34,7 @@ const useCreateBlogForm = () => {
   const [form, setForm] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState<CreateBlogFormErrors>({});
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [previewMode, setPreviewMode] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
 
@@ -82,16 +83,31 @@ const useCreateBlogForm = () => {
     return Object.keys(next).length === 0;
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setFileWarning('');
-    if (file.size > 500 * 1024) {
-      setFileWarning('Large image detected (>500 KB). Consider using a URL instead to avoid hitting localStorage limits.');
+    setSaveError('');
+    if (file.size > 2 * 1024 * 1024) {
+      setFileWarning('Image is larger than 2 MB. Please choose a smaller image.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
     }
-    const reader = new FileReader();
-    reader.onload = () => set('coverImage', reader.result as string);
-    reader.readAsDataURL(file);
+    try {
+      const data = new FormData();
+      data.append('file', file);
+      const res = await fetch(`${API_BASE}/api/blog/upload`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: data,
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.url) throw new Error(json.error ?? `Upload failed (${res.status})`);
+      set('coverImage', json.url as string);
+    } catch (err) {
+      setFileWarning(err instanceof Error ? err.message : 'Image upload failed.');
+    }
   };
 
   const loadTemplate = (tpl: BlogTemplate) => {
@@ -112,6 +128,7 @@ const useCreateBlogForm = () => {
   const handleSave = async () => {
     if (!validate()) return;
     setSaving(true);
+    setSaveError('');
 
     const slug = isEditing && editSlug ? editSlug : generateSlug(form.title);
     const body = {
@@ -140,10 +157,14 @@ const useCreateBlogForm = () => {
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         console.error('Save failed:', err);
+        setSaveError(err?.error ?? `Could not save the post (error ${res.status}). Please try again.`);
       } else {
         setIsDirty(false);
         navigate(`/blog/${slug}`);
       }
+    } catch (err) {
+      console.error('Save failed:', err);
+      setSaveError('Could not reach the server. Please check your connection and try again.');
     } finally {
       setSaving(false);
     }
@@ -185,6 +206,7 @@ const useCreateBlogForm = () => {
     form,
     errors,
     saving,
+    saveError,
     previewMode,
     setPreviewMode,
     isDirty,

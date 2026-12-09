@@ -86,7 +86,7 @@ export const AppProvider: React.FC<{ children: ReactNode; initialQuizResult?: Qu
   }, []);
 
   const clearCart = useCallback(() => {
-    setCart([]);
+    setCart(prev => (prev.length === 0 ? prev : []));
     setPaymentMethod(null);
     setGatewayChoice(null);
     try { localStorage.removeItem(CART_STORAGE_KEY); } catch { /* fail silently */ }

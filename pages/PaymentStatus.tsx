@@ -25,6 +25,7 @@ const PaymentStatus: React.FC = () => {
   const params = new URLSearchParams(location.search);
   const initialStatus = (params.get('status') as PaymentStatusValue) ?? 'error';
   const reference = params.get('reference') ?? undefined;
+  const gateway = params.get('gateway') === 'korapay' ? 'korapay' : 'payaza';
 
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatusValue>(initialStatus);
   const [isRetrying, setIsRetrying] = useState(false);
@@ -34,9 +35,11 @@ const PaymentStatus: React.FC = () => {
     setIsRetrying(true);
     setPaymentStatus('pending-check');
     try {
-      const res = await fetch(
-        `${API_BASE}/api/verify-payaza-transaction?reference=${encodeURIComponent(reference)}`,
-      );
+      const res = await fetch(`${API_BASE}/api/payments/verify-${gateway}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reference }),
+      });
       if (!res.ok) {
         throw new Error(`Verification failed: ${res.status}`);
       }
@@ -61,7 +64,7 @@ const PaymentStatus: React.FC = () => {
     } finally {
       setIsRetrying(false);
     }
-  }, [reference, navigate, showAlert]);
+  }, [reference, gateway, navigate, showAlert]);
 
   return (
     paymentStatus === 'pending-check' ? <ThankYouSkeleton /> :

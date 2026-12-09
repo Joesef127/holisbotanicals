@@ -26,7 +26,6 @@ const INITIAL_FORM: DistributorFormState = {
 };
 
 export function useDistributorForm() {
-  const SHEETS_URL = import.meta.env.VITE_SHEETS_WEBHOOK_URL;
   const [form, setForm] = useState<DistributorFormState>(INITIAL_FORM);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [status, setStatus] = useState<SubmitStatus>('idle');
@@ -60,40 +59,21 @@ export function useDistributorForm() {
     if (!validate() || status === 'loading') return;
     setStatus('loading');
     try {
-      const gasPayload = {
-        source: 'distributor',
-        full_name: form.fullName.trim(),
-        phone: form.phone.trim(),
-        email: form.email.trim(),
-        state: form.state,
-        business_type: form.businessType,
-        order_quantity: form.orderQuantity,
-        message: form.message.trim(),
-      };
-
-      await Promise.allSettled([
-        fetch(SHEETS_URL, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(gasPayload),
+      const res = await fetch(`${API_BASE}/api/distributors`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName: form.fullName.trim(),
+          phone: form.phone.trim(),
+          email: form.email.trim(),
+          state: form.state,
+          businessType: form.businessType,
+          expectedMonthlyOrder: form.orderQuantity,
+          message: form.message.trim(),
         }),
-        fetch(`${API_BASE}/api/distributors`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            fullName: form.fullName.trim(),
-            phone: form.phone.trim(),
-            email: form.email.trim(),
-            state: form.state,
-            businessType: form.businessType,
-            expectedMonthlyOrder: form.orderQuantity,
-            message: form.message.trim(),
-          }),
-        }),
-      ]);
+      });
+      if (!res.ok) throw new Error(`Request failed: ${res.status}`);
 
-      // no-cors responses are always opaque (status 0) — treat any non-thrown fetch as success
       setStatus('success');
       setForm(INITIAL_FORM);
     } catch {
