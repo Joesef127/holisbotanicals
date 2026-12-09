@@ -1,7 +1,8 @@
 import { ShieldCheck, Leaf, Award, Truck, CheckCircle2, Zap, FlaskConical, Users, Clock, Moon, Droplets, Hourglass, AlertCircle, Flame, Frown } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { images } from '@/lib/index.ts';
-import { NAFDAC_REG_NO } from './constants';
+import { NAFDAC_REG_NO, PACKAGES, MENOSET_PACKAGES } from './constants';
+import type { ProductPackage } from '../types';
 
 export const SYMPTOMS: Array<{ icon: LucideIcon; text: string }> = [
   { icon: Moon, text: 'Waking up 3–5 times per night to urinate' },
@@ -83,8 +84,14 @@ export const TRUST_BADGES: Array<{ icon: LucideIcon; label: string }> = [
   { icon: CheckCircle2, label: 'No Side Effects Reported' },
 ];
 
+export function getLowestPackagePrice(packages: ProductPackage[]): number | null {
+  if (!packages.length) return null;
+  return packages.reduce((min, p) => (p.price < min ? p.price : min), packages[0].price);
+}
+
 export const productCardsData = [
   {
+    productId: 'menoset' as const,
     title: 'Menoset',
     description: 'Targeted, non-hormonal botanical support for menstrual cycle comfort, PMS balance, and perimenopausal/menopausal hot flash relief.',
     benefits: [
@@ -92,7 +99,7 @@ export const productCardsData = [
       'Promotes menstrual flow comfort and regularity',
       '100% Non-hormonal herbal tablets (60 count)'
     ],
-    price: "₦15,000",
+    startingPrice: getLowestPackagePrice(MENOSET_PACKAGES),
     priceUnit: "/ 30-day pack",
     image: images.menoset,
     // benefitsIcon: <Flower />,
@@ -115,6 +122,7 @@ export const productCardsData = [
     }
   },
   {
+    productId: 'prostanone' as const,
     title: 'Prostanone',
     description: 'NAFDAC-approved herbal formula that curbs 5-alpha reductase activity, restores steady urinary stream, and reduces frequent night-time bathroom trips.',
     benefits: [
@@ -122,7 +130,7 @@ export const productCardsData = [
       'Improves urinary flow strength and comfort',
       'NAFDAC Reg. No. A7-4976L · Trusted across Nigeria'
     ],
-    price: "₦15,000",
+    startingPrice: getLowestPackagePrice(PACKAGES),
     priceUnit: "/ 20-day pack",
     image: images.prostanone,
     // benefitsIcon: <ShieldCheck />,
