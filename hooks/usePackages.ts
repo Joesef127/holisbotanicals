@@ -1,31 +1,139 @@
-import { useEffect, useState } from 'react';
-import { PACKAGES as FALLBACK_PACKAGES, MENOSET_PACKAGES, API_BASE } from '../lib/constants';
-import { ProductPackage } from '../types';
+import { useCallback, useContext, useEffect, useState } from 'react';
+import {
+  PackagesContext,
+  fetchProductPackages,
+  type ProductId,
+} from '../context/PackagesContext';
+import type { ProductPackage } from '../types';
 
-interface UsePackagesResult {
+export interface UsePackagesResult {
   packages: ProductPackage[];
   loading: boolean;
-  refetch: () => void;
+  error: string | null;
+  refetch: () => Promise<void>;
 }
 
-export function usePackages(productId: 'prostanone' | 'menoset' = 'prostanone'): UsePackagesResult {
-  const fallback = productId === 'menoset' ? MENOSET_PACKAGES : FALLBACK_PACKAGES;
-  const [packages, setPackages] = useState<ProductPackage[]>(fallback);
+export interface UseAllPackagesResult {
+  packages: ProductPackage[];
+  prostanone: ProductPackage[];
+  menoset: ProductPackage[];
+  loading: boolean;
+  error: string | null;
+  refetch: (productId?: ProductId) => Promise<void>;
+}
+
+export function usePackages(productId: ProductId = 'prostanone'): UsePackagesResult {
+  const ctx = useContext(PackagesContext);
+
+  const [packages, setPackages] = useState<ProductPackage[]>([]);
   const [loading, setLoading] = useState(true);
-  const [tick, setTick] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadStandalone = useCallback(
+    async (bustCache = false) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const rows = await fetchProductPackages(productId, bustCache);
+        setPackages(rows);
+        setError(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : `Could not load ${productId} packages`);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [productId],
+  );
 
   useEffect(() => {
+    if (ctx) return;
+    void loadStandalone(false);
+  }, [ctx, loadStandalone]);
+
+  const refetchStandalone = useCallback(async () => {
+    await loadStandalone(true);
+  }, [loadStandalone]);
+
+  const refetchCtx = useCallback(async () => {
+    if (!ctx) return;
+    await ctx.refetch(productId);
+  }, [ctx, productId]);
+
+  if (ctx) {
+    const state = ctx[productId];
+    return {
+      packages: state.packages,
+      loading: state.loading,
+      error: state.error,
+      refetch: refetchCtx,
+    };
+  }
+
+  return { packages, loading, error, refetch: refetchStandalone };
+}
+
+export function useAllPackages(): UseAllPackagesResult {
+  const ctx = useContext(PackagesContext);
+
+  const [prostanone, setProstanone] = useState<ProductPackage[]>([]);
+  const [menoset, setMenoset] = useState<ProductPackage[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadStandalone = useCallback(async (target?: ProductId, bustCache = false) => {
     setLoading(true);
-    fetch(`${API_BASE}/api/packages/${productId}?productId=${productId}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((rows: ProductPackage[] | null) => {
-        if (rows && rows.length > 0) setPackages(rows);
-      })
-      .catch(() => {/* keep fallback */})
-      .finally(() => setLoading(false));
-  }, [productId, tick]);
+    setError(null);
+    try {
+      if (target) {
+        const rows = await fetchProductPackages(target, bustCache);
+        if (target === 'menoset') setMenoset(rows);
+        else setProstanone(rows);
+      } else {
+        const [pros, meno] = await Promise.all([
+          fetchProductPackages('prostanone', bustCache),
+          fetchProductPackages('menoset', bustCache),
+        ]);
+        setProstanone(pros);
+        setMenoset(meno);
+      }
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load packages');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  const refetch = () => setTick((t) => t + 1);
+  useEffect(() => {
+    if (ctx) return;
+    void loadStandalone(undefined, false);
+  }, [ctx, loadStandalone]);
 
-  return { packages, loading, refetch };
+  const refetchStandalone = useCallback(
+    async (target?: ProductId) => {
+      await loadStandalone(target, true);
+    },
+    [loadStandalone],
+  );
+
+  if (ctx) {
+    return {
+      packages: ctx.allPackages,
+      prostanone: ctx.prostanone.packages,
+      menoset: ctx.menoset.packages,
+      loading: ctx.loading,
+      error: ctx.error,
+      refetch: ctx.refetch,
+    };
+  }
+
+  return {
+    packages: [...prostanone, ...menoset],
+    prostanone,
+    menoset,
+    loading,
+    error,
+    refetch: refetchStandalone,
+  };
 }

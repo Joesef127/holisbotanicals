@@ -4,8 +4,13 @@ import { ArrowRight, Sparkles, ShieldCheck, Flower2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { images } from '@/lib';
 import { MENOSET_NAFDAC_REG_NO } from '../../lib/constants';
+import { getLowestPackagePrice } from '../../lib/data';
+import { usePackages } from '../../hooks/usePackages';
 
 export const MenosetFinalCTA: React.FC = () => {
+  const { packages } = usePackages('menoset');
+  const lowestPrice = getLowestPackagePrice(packages);
+
   const handleOrderScroll = (e: React.MouseEvent) => {
     e.preventDefault();
     document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' });
@@ -93,7 +98,11 @@ export const MenosetFinalCTA: React.FC = () => {
                       onClick={handleOrderScroll}
                       className="group relative inline-flex items-center justify-center gap-3 overflow-hidden rounded-full bg-accent px-4 sm:px-6 py-3 text-xs sm:text-sm lg:text-base font-bold text-[#350f27] shadow-xl shadow-accent/20 transition-all duration-300 hover:scale-[1.03] hover:shadow-2xl hover:shadow-accent/30 active:scale-[0.98] w-full sm:w-auto"
                     >
-            <span>GET YOUR MENOSET PACK TODAY - FROM ₦15,000</span>
+            <span>
+              {lowestPrice !== null
+                ? `GET YOUR MENOSET PACK TODAY - FROM ₦${lowestPrice.toLocaleString('en-NG')}`
+                : 'GET YOUR MENOSET PACK TODAY'}
+            </span>
                       <ArrowRight className="h-5 w-5 transition-transform duration-300 group-hover:translate-x-1" />
                     </a>
         

@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { getSiteSettings } from "./siteSettings";
 
 function getResendClient() {
   const apiKey = process.env.RESEND_API_KEY;
@@ -144,7 +145,11 @@ export async function sendOrderConfirmationEmail(order: OrderEmailData): Promise
     console.error("Email service not configured: missing RESEND_API_KEY or RESEND_FROM_EMAIL");
     return false;
   }
-  const salesEmail = process.env.SALES_NOTIFICATION_EMAIL || "sales@holisbotanicals.com";
+  const siteSettings = await getSiteSettings().catch(() => null);
+  const salesEmail =
+    siteSettings?.salesNotificationEmail ||
+    process.env.SALES_NOTIFICATION_EMAIL ||
+    "sales@holisbotanicals.com";
   const items = order.itemsOrdered
     .split(", ")
     .map((i) => `<li>${escapeHtml(i)}</li>`)
@@ -197,4 +202,44 @@ export async function sendOrderConfirmationEmail(order: OrderEmailData): Promise
   }
 
   return sendToCustomer ? customerOk : salesOk;
+}
+
+export async function sendTestEmail(
+  toEmail: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const client = getResendClient();
+  if (!client) {
+    return {
+      ok: false,
+      error: "Email service is not configured (missing RESEND_API_KEY or RESEND_FROM_EMAIL).",
+    };
+  }
+
+  try {
+    const result = await client.resend.emails.send({
+      from: client.hostEmail,
+      to: toEmail,
+      subject: "Holis Botanicals — Test Email",
+      html: `
+        <div style="font-family: Arial, sans-serif; color:#333; max-width:520px; margin:0 auto; padding:24px;">
+          <h2 style="color:#6b1b4d; margin-top:0;">Holis Botanicals Admin</h2>
+          <p>This is a test email confirming that your <strong>Resend</strong> integration is configured and working properly.</p>
+          <p style="color:#6e6e73; font-size:12px;">Sent at ${new Date().toUTCString()}</p>
+        </div>
+      `,
+    });
+
+    if (!result?.data?.id) {
+      return {
+        ok: false,
+        error: result?.error?.message ?? "Resend did not accept the email.",
+      };
+    }
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Failed to send test email.",
+    };
+  }
 }

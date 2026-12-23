@@ -14,8 +14,26 @@ vi.mock('react-router-dom', async (importOriginal) => {
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  // usePackages fetches live prices; fail the request so the hook falls back to static packages
-  global.fetch = vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) });
+  // Return live packages from API
+  global.fetch = vi.fn().mockImplementation((url: string) => {
+    if (url.includes('/api/packages/menoset')) {
+      return Promise.resolve({
+        ok: true,
+        json: async () => [
+          { id: 'menoset-starter', productId: 'menoset', name: 'Menoset Starter', containers: 1, price: 15000, description: '1 Pack' },
+        ],
+      });
+    }
+    if (url.includes('/api/packages/prostanone')) {
+      return Promise.resolve({
+        ok: true,
+        json: async () => [
+          { id: 'starter', productId: 'prostanone', name: 'Starter Pack', containers: 1, price: 15000, description: '1 Pack' },
+        ],
+      });
+    }
+    return Promise.resolve({ ok: false, json: async () => ({}) });
+  });
 });
 
 afterEach(() => {
@@ -289,6 +307,56 @@ describe('useCheckout Hook', () => {
       });
 
       expect(result.current.formData.address).toBe('123 Main Street, Ikeja');
+    });
+  });
+
+  describe('Price-mismatch protection', () => {
+    it('sends expectedTotal to POST /api/orders and refreshes packages on 409 PRICE_CHANGED', async () => {
+      localStorage.setItem('prostanone_cart', JSON.stringify([{ packageId: 'starter', quantity: 1 }]));
+
+      const { result } = renderHook(() => useCheckout(), { wrapper });
+
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 20));
+      });
+
+      expect(result.current.packagesLoading).toBe(false);
+      expect(result.current.total).toBe(15000);
+
+      (global.fetch as any).mockImplementation((url: string, opts?: RequestInit) => {
+        if (url.includes('/api/orders') && opts?.method === 'POST') {
+          return Promise.resolve({
+            ok: false,
+            status: 409,
+            json: async () => ({ code: 'PRICE_CHANGED', totalAmount: 20000 }),
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          json: async () => [
+            { id: 'starter', productId: 'prostanone', name: 'Starter Pack', containers: 1, price: 20000, description: '1 Pack' },
+          ],
+        });
+      });
+
+      act(() => {
+        result.current.handleInputChange({ target: { name: 'name', value: 'Chidi Okonkwo' } } as any);
+        result.current.handleInputChange({ target: { name: 'email', value: 'chidi@example.com' } } as any);
+        result.current.handleInputChange({ target: { name: 'phone', value: '08012345678' } } as any);
+        result.current.handleInputChange({ target: { name: 'address', value: '12 Adeola Odeku Street' } } as any);
+        result.current.handleInputChange({ target: { name: 'city', value: 'Victoria Island' } } as any);
+      });
+
+      await act(async () => {
+        await result.current.handleCODSubmit({ preventDefault: () => {} } as React.FormEvent);
+      });
+
+      const orderCall = (global.fetch as any).mock.calls.find((c: any[]) => String(c[0]).includes('/api/orders'));
+      expect(orderCall).toBeDefined();
+      const body = JSON.parse(orderCall[1].body);
+      expect(body.expectedTotal).toBe(15000);
+      expect(result.current.total).toBe(20000);
+      expect(result.current.loading).toBe(false);
     });
   });
 });

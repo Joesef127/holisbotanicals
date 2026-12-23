@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { API_BASE } from '../lib/constants';
+import { broadcastContentChange } from '../utils/contentSync';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useModal } from '../context/ModalContext';
@@ -160,7 +161,8 @@ const useCreateBlogForm = () => {
         setSaveError(err?.error ?? `Could not save the post (error ${res.status}). Please try again.`);
       } else {
         setIsDirty(false);
-        navigate(`/blog/${slug}`);
+        broadcastContentChange({ resource: 'blog' });
+        navigate('/admin/blog');
       }
     } catch (err) {
       console.error('Save failed:', err);
@@ -185,7 +187,8 @@ const useCreateBlogForm = () => {
       credentials: 'include',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
-    navigate('/blog');
+    broadcastContentChange({ resource: 'blog' });
+    navigate('/admin/blog');
   };
 
   const handleBackNavigation = async () => {
@@ -199,7 +202,7 @@ const useCreateBlogForm = () => {
       });
       if (!ok) return;
     }
-    navigate('/blog');
+    navigate('/admin/blog');
   };
 
   return {

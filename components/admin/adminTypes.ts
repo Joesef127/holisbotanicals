@@ -5,6 +5,9 @@ export type ViewMode = 'table' | 'cards';
 export interface Stats {
   orders: number;
   paidOrders: number;
+  codOrders?: number;
+  onlinePaidOrders?: number;
+  revenue?: number;
   distributors: number;
   subscribers: number;
   contacts: number;
@@ -30,4 +33,55 @@ export function getTimeCutoff(range: TimeRange): Date | null {
   const days: Record<string, number> = { '3d': 3, '7d': 7, '30d': 30, '365d': 365 };
   now.setDate(now.getDate() - days[range]);
   return now;
+}
+
+export type AnalyticsRange = '7d' | '30d' | '90d' | '12m' | 'all';
+
+export interface AnalyticsSummary {
+  revenue: number;
+  totalOrders: number;
+  confirmedOrders: number;
+  onlinePaidOrders: number;
+  codOrders: number;
+  avgOrderValue: number;
+  onlineAttempted: number;
+  onlineCompleted: number;
+  onlineConversionRate: number | null;
+}
+
+export interface AnalyticsDeltas {
+  revenuePct: number | null;
+  ordersPct: number | null;
+  confirmedPct: number | null;
+  aovPct: number | null;
+}
+
+export interface AnalyticsPoint {
+  key: string;
+  label: string;
+  revenue: number;
+  orders: number;
+  confirmed: number;
+}
+
+export interface AnalyticsResponse {
+  range: AnalyticsRange;
+  summary: AnalyticsSummary;
+  deltas: AnalyticsDeltas | null;
+  series: AnalyticsPoint[];
+  productMix: {
+    prostanone: { revenue: number; orders: number };
+    menoset: { revenue: number; orders: number };
+    other: { revenue: number; orders: number };
+  };
+  paymentMix: {
+    onlinePaid: { count: number; revenue: number };
+    cod: { count: number; revenue: number };
+    pendingOrFailed: { count: number; revenue: number };
+  };
+  topStates: Array<{
+    state: string;
+    orders: number;
+    revenue: number;
+  }>;
 }

@@ -1,7 +1,6 @@
 import React from 'react';
 import { ChevronLeft, Truck, ShieldCheck, Phone } from 'lucide-react';
 import Button from '../Button';
-import { ALL_PACKAGES } from '../../lib/constants';
 import type { CartItem, ProductPackage } from '../../types';
 
 interface Props {
@@ -12,18 +11,22 @@ interface Props {
   finalDeliveryFee: number;
   total: number;
   loading: boolean;
+  packagesLoading?: boolean;
+  disabled?: boolean;
   onSubmit: React.FormEventHandler;
   onBack: () => void;
 }
 
 const StepReviewCOD: React.FC<Props> = ({
   cart,
-  packages = ALL_PACKAGES,
+  packages = [],
   phone,
   state,
   finalDeliveryFee,
   total,
   loading,
+  packagesLoading = false,
+  disabled = false,
   onSubmit,
   onBack,
 }) => (
@@ -67,21 +70,27 @@ const StepReviewCOD: React.FC<Props> = ({
 
     <div className="bg-gray-50 p-4 rounded-xl mb-6">
       <h3 className="font-semibold text-sm mb-3 text-gray-700">Order Summary</h3>
-      {cart.map(item => {
-        const pkg = packages.find(p => p.id === item.packageId);
-        return pkg ? (
-          <div key={item.packageId} className="flex justify-between text-sm mb-1">
-            <span className="text-gray-600">
-              {item.quantity}× {pkg.name}
-            </span>
-            <span className="font-medium">₦{(pkg.price * item.quantity).toLocaleString()}</span>
-          </div>
-        ) : null;
-      })}
+      {packagesLoading ? (
+        <p className="text-sm text-gray-400 animate-pulse py-2">Loading latest prices…</p>
+      ) : (
+        cart.map(item => {
+          const pkg = packages.find(p => p.id === item.packageId);
+          return pkg ? (
+            <div key={item.packageId} className="flex justify-between text-sm mb-1">
+              <span className="text-gray-600">
+                {item.quantity}× {pkg.name}
+              </span>
+              <span className="font-medium">₦{(pkg.price * item.quantity).toLocaleString()}</span>
+            </div>
+          ) : null;
+        })
+      )}
       <div className="border-t border-gray-200 mt-3 pt-3 flex justify-between">
         <span className="text-gray-600 text-sm">Delivery ({state})</span>
         <span className="text-sm font-medium">
-          {finalDeliveryFee === 0 ? (
+          {packagesLoading ? (
+            <span className="text-gray-400 animate-pulse">…</span>
+          ) : finalDeliveryFee === 0 ? (
             <span className="text-green-600 font-bold">FREE</span>
           ) : (
             `₦${finalDeliveryFee.toLocaleString()}`
@@ -90,7 +99,13 @@ const StepReviewCOD: React.FC<Props> = ({
       </div>
       <div className="flex justify-between mt-2">
         <span className="font-bold text-gray-800 text-sm sm:text-base">Total</span>
-        <span className="font-extrabold text-primary text-base sm:text-lg">₦{total.toLocaleString()}</span>
+        <span className="font-extrabold text-primary text-base sm:text-lg">
+          {packagesLoading ? (
+            <span className="text-gray-400 animate-pulse text-sm font-normal">Loading…</span>
+          ) : (
+            `₦${total.toLocaleString()}`
+          )}
+        </span>
       </div>
     </div>
 
@@ -99,10 +114,14 @@ const StepReviewCOD: React.FC<Props> = ({
         type="submit"
         fullWidth
         size="md"
-        disabled={loading}
+        disabled={loading || packagesLoading || disabled}
         className="shadow-xl shadow-primary/20"
       >
-        {loading ? 'Submitting Order...' : 'Confirm Order — Pay on Delivery'}
+        {loading
+          ? 'Submitting Order...'
+          : packagesLoading
+            ? 'Loading latest prices…'
+            : 'Confirm Order — Pay on Delivery'}
       </Button>
       <p className="text-center text-xs text-gray-400 mt-4 flex items-center justify-center gap-1">
         <Phone size={11} /> We'll call you to confirm delivery

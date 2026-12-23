@@ -2,12 +2,14 @@
 import type { Context } from 'hono';
 import { inArray, isNull, and, sql, asc } from 'drizzle-orm';
 import { db } from '../db';
-import { orders, distributors, newsletterSubscribers, contactMessages } from '../db/schema';
+import { orders, distributors, newsletterSubscribers, contactMessages, prostanonePackages, menosetPackages } from '../db/schema';
+import { computeOrderAnalytics, isValidAnalyticsRange } from '../utils/analytics';
 import { requireAdmin } from '../middleware/auth';
 import { rateLimit } from '../middleware/rateLimit';
 import { syncToSheet } from '../utils/sheets';
 import { sendOrderConfirmationEmail } from '../utils/email';
 import { isValidEmail, parseDeleteBody, parsePagination } from '../utils/validation';
+import { logAudit } from '../utils/audit';
 import {
   validateOrderInput,
   priceOrder,
@@ -35,6 +37,37 @@ data.post('/orders', publicFormLimit, async (c) => {
 
   const priced = await priceOrder(v.items, v.state, v.address, v.city);
   if ('error' in priced) return c.json({ error: priced.error }, 400);
+
+  if (v.expectedTotal !== undefined && v.expectedTotal !== priced.totalAmount) {
+    await logAudit(c, {
+      action: 'order.price_mismatch_blocked',
+      category: 'order',
+      severity: 'warning',
+      actorType: 'customer',
+      actorId: v.email || v.phone,
+      entityType: 'order',
+      summary: `Blocked order due to price mismatch (client saw ₦${v.expectedTotal.toLocaleString('en-NG')}, server ₦${priced.totalAmount.toLocaleString('en-NG')})`,
+      metadata: {
+        expectedTotal: v.expectedTotal,
+        serverTotal: priced.totalAmount,
+        items: priced.items,
+        state: v.state,
+        paymentMethod: v.paymentMethod,
+      },
+    });
+    return c.json(
+      {
+        error: 'Prices have been updated since you loaded the page. Please review the latest total and try again.',
+        code: 'PRICE_CHANGED',
+        expectedTotal: v.expectedTotal,
+        subtotal: priced.subtotal,
+        deliveryFee: priced.deliveryFee,
+        totalAmount: priced.totalAmount,
+        items: priced.items,
+      },
+      409,
+    );
+  }
 
   const isCod = v.paymentMethod === 'cod';
   const orderId = generateOrderId(typeof body.source === 'string' && body.source === 'cta' ? 'CTA-' : '');
@@ -98,6 +131,25 @@ data.post('/orders', publicFormLimit, async (c) => {
     checkout_step: created.checkoutStep ?? '',
   });
 
+  await logAudit(c, {
+    action: 'order.created',
+    category: 'order',
+    actorType: 'customer',
+    actorId: v.email || v.phone,
+    entityType: 'order',
+    entityId: orderId,
+    summary: `New ${PAYMENT_METHOD_LABEL[v.paymentMethod]} order ${orderId} — ₦${priced.totalAmount.toLocaleString('en-NG')}`,
+    metadata: {
+      orderId,
+      itemsOrdered: priced.itemsOrdered,
+      subtotal: priced.subtotal,
+      deliveryFee: priced.deliveryFee,
+      totalAmount: priced.totalAmount,
+      paymentMethod: v.paymentMethod,
+      state: v.state,
+    },
+  });
+
   return c.json(
     {
       orderId,
@@ -143,12 +195,21 @@ async function handleDelete(
 
 // DELETE /api/orders — admin only; soft delete to preserve financial records
 data.delete('/orders', requireAdmin, (c) =>
-  handleDelete(c, (ids) =>
-    db
+  handleDelete(c, async (ids) => {
+    await db
       .update(orders)
       .set({ deletedAt: new Date() })
-      .where(ids ? and(inArray(orders.id, ids), isNull(orders.deletedAt)) : isNull(orders.deletedAt)),
-  ),
+      .where(ids ? and(inArray(orders.id, ids), isNull(orders.deletedAt)) : isNull(orders.deletedAt));
+    await logAudit(c, {
+      action: 'order.deleted',
+      category: 'order',
+      severity: ids ? 'warning' : 'critical',
+      actorType: 'admin',
+      entityType: 'order',
+      summary: ids ? `Soft-deleted ${ids.length} order(s)` : 'Soft-deleted ALL orders',
+      metadata: ids ? { ids } : { clearAll: true },
+    });
+  }),
 );
 
 // POST /api/distributors — public (form submission)
@@ -192,6 +253,17 @@ data.post('/distributors', publicFormLimit, async (c) => {
     message: created.message ?? '',
   });
 
+  await logAudit(c, {
+    action: 'distributor.submitted',
+    category: 'lead',
+    actorType: 'customer',
+    actorId: created.email,
+    entityType: 'distributor',
+    entityId: String(created.id),
+    summary: `New distributor application from ${created.fullName} (${created.state})`,
+    metadata: { state: created.state, businessType: created.businessType ?? null },
+  });
+
   return c.json(created, 201);
 });
 
@@ -209,9 +281,19 @@ data.get('/distributors', requireAdmin, async (c) => {
 
 // DELETE /api/distributors — admin only
 data.delete('/distributors', requireAdmin, (c) =>
-  handleDelete(c, (ids) =>
-    ids ? db.delete(distributors).where(inArray(distributors.id, ids)) : db.delete(distributors),
-  ),
+  handleDelete(c, async (ids) => {
+    if (ids) await db.delete(distributors).where(inArray(distributors.id, ids));
+    else await db.delete(distributors);
+    await logAudit(c, {
+      action: 'distributor.deleted',
+      category: 'lead',
+      severity: ids ? 'warning' : 'critical',
+      actorType: 'admin',
+      entityType: 'distributor',
+      summary: ids ? `Deleted ${ids.length} distributor application(s)` : 'Deleted ALL distributor applications',
+      metadata: ids ? { ids } : { clearAll: true },
+    });
+  }),
 );
 
 // POST /api/subscribers — public (newsletter popup)
@@ -227,7 +309,18 @@ data.post('/subscribers', publicFormLimit, async (c) => {
     .onConflictDoNothing()
     .returning();
 
-  if (created) await syncToSheet({ source: 'newsletter', email, name: body.name ?? '' });
+  if (created) {
+    await syncToSheet({ source: 'newsletter', email, name: body.name ?? '' });
+    await logAudit(c, {
+      action: 'subscriber.created',
+      category: 'lead',
+      actorType: 'customer',
+      actorId: email,
+      entityType: 'subscriber',
+      entityId: String(created.id),
+      summary: `New newsletter subscriber: ${email}`,
+    });
+  }
 
   return c.json({ success: true, created: !!created });
 });
@@ -246,11 +339,19 @@ data.get('/subscribers', requireAdmin, async (c) => {
 
 // DELETE /api/subscribers — admin only
 data.delete('/subscribers', requireAdmin, (c) =>
-  handleDelete(c, (ids) =>
-    ids
-      ? db.delete(newsletterSubscribers).where(inArray(newsletterSubscribers.id, ids))
-      : db.delete(newsletterSubscribers),
-  ),
+  handleDelete(c, async (ids) => {
+    if (ids) await db.delete(newsletterSubscribers).where(inArray(newsletterSubscribers.id, ids));
+    else await db.delete(newsletterSubscribers);
+    await logAudit(c, {
+      action: 'subscriber.deleted',
+      category: 'lead',
+      severity: ids ? 'warning' : 'critical',
+      actorType: 'admin',
+      entityType: 'subscriber',
+      summary: ids ? `Deleted ${ids.length} newsletter subscriber(s)` : 'Deleted ALL newsletter subscribers',
+      metadata: ids ? { ids } : { clearAll: true },
+    });
+  }),
 );
 
 // POST /api/contacts — public (contact form)
@@ -276,6 +377,16 @@ data.post('/contacts', publicFormLimit, async (c) => {
     message: created.message,
   });
 
+  await logAudit(c, {
+    action: 'contact.submitted',
+    category: 'lead',
+    actorType: 'customer',
+    actorId: created.email,
+    entityType: 'contact',
+    entityId: String(created.id),
+    summary: `New contact message from ${created.name}`,
+  });
+
   return c.json(created, 201);
 });
 
@@ -293,18 +404,31 @@ data.get('/contacts', requireAdmin, async (c) => {
 
 // DELETE /api/contacts — admin only
 data.delete('/contacts', requireAdmin, (c) =>
-  handleDelete(c, (ids) =>
-    ids ? db.delete(contactMessages).where(inArray(contactMessages.id, ids)) : db.delete(contactMessages),
-  ),
+  handleDelete(c, async (ids) => {
+    if (ids) await db.delete(contactMessages).where(inArray(contactMessages.id, ids));
+    else await db.delete(contactMessages);
+    await logAudit(c, {
+      action: 'contact.deleted',
+      category: 'lead',
+      severity: ids ? 'warning' : 'critical',
+      actorType: 'admin',
+      entityType: 'contact',
+      summary: ids ? `Deleted ${ids.length} contact message(s)` : 'Deleted ALL contact messages',
+      metadata: ids ? { ids } : { clearAll: true },
+    });
+  }),
 );
 
-// GET /api/stats — admin only, returns counts via SQL aggregates
+// GET /api/stats — admin only, returns counts and revenue via SQL aggregates
 data.get('/stats', requireAdmin, async (c) => {
   const [[o], [d], [s], [cm]] = await Promise.all([
     db
       .select({
         total: sql<number>`count(*)::int`,
         paid: sql<number>`(count(*) filter (where ${orders.paymentStatus} in ('success','completed','paid') or ${orders.paymentMethod} = 'Cash on Delivery (COD)'))::int`,
+        codOrders: sql<number>`(count(*) filter (where ${orders.paymentMethod} = 'Cash on Delivery (COD)'))::int`,
+        onlinePaidOrders: sql<number>`(count(*) filter (where ${orders.paymentStatus} in ('success','completed','paid')))::int`,
+        revenue: sql<number>`coalesce(sum(${orders.totalAmount}) filter (where ${orders.paymentStatus} in ('success','completed','paid') or ${orders.paymentMethod} = 'Cash on Delivery (COD)'), 0)::int`,
       })
       .from(orders)
       .where(isNull(orders.deletedAt)),
@@ -316,10 +440,44 @@ data.get('/stats', requireAdmin, async (c) => {
   return c.json({
     orders: o.total,
     paidOrders: o.paid,
+    codOrders: o.codOrders,
+    onlinePaidOrders: o.onlinePaidOrders,
+    revenue: o.revenue,
     distributors: d.n,
     subscribers: s.n,
     contacts: cm.n,
   });
+});
+
+// GET /api/analytics — admin only, range-aware trends, deltas, product/payment mix & top states
+data.get('/analytics', requireAdmin, async (c) => {
+  const rawRange = c.req.query('range');
+  const range = isValidAnalyticsRange(rawRange) ? rawRange : '30d';
+
+  const [orderRows, prosRows, menoRows] = await Promise.all([
+    db
+      .select({
+        id: orders.id,
+        totalAmount: orders.totalAmount,
+        paymentStatus: orders.paymentStatus,
+        paymentMethod: orders.paymentMethod,
+        itemsOrdered: orders.itemsOrdered,
+        shippingAddress: orders.shippingAddress,
+        createdAt: orders.createdAt,
+      })
+      .from(orders)
+      .where(isNull(orders.deletedAt)),
+    db.select({ name: prostanonePackages.name }).from(prostanonePackages),
+    db.select({ name: menosetPackages.name }).from(menosetPackages),
+  ]);
+
+  const analytics = computeOrderAnalytics(orderRows, range, {
+    prostanoneNames: prosRows.map((p) => p.name),
+    menosetNames: menoRows.map((p) => p.name),
+  });
+
+  c.header('Cache-Control', 'no-store');
+  return c.json(analytics);
 });
 
 export default data;

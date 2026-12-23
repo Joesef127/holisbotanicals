@@ -30,7 +30,7 @@ const AdminLogin: React.FC = () => {
   // Redirect when login completes
   useEffect(() => {
     if (isAdmin || login.step === "complete") {
-      navigate("/admin/profile", { replace: true });
+      navigate("/admin", { replace: true });
     }
   }, [isAdmin, login.step, navigate]);
 
@@ -255,7 +255,7 @@ const AdminLogin: React.FC = () => {
                 size="sm"
                 children="Go to dashboard"
                 className="rounded-lg!"
-                onClick={() => navigate("/admin/profile")}
+                onClick={() => navigate("/admin")}
               />
             </div>
           )}

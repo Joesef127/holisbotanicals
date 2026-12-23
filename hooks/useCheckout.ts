@@ -2,11 +2,10 @@
 import type { ChangeEvent, FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
-import { ALL_PACKAGES, API_BASE } from '../lib/constants';
-import type { ProductPackage } from '../types';
+import { API_BASE } from '../lib/constants';
 import { calcDeliveryFee } from '../utils/delivery';
 import { useModal } from '../context/ModalContext';
-import { usePackages } from './usePackages';
+import { useAllPackages } from './usePackages';
 import { loadKorapay } from '../lib/korapay';
 
 declare global {
@@ -55,20 +54,23 @@ export function useCheckout() {
   const { cart, paymentMethod, setPaymentMethod, gatewayChoice, setGatewayChoice } = useApp();
   const navigate = useNavigate();
   const { showAlert } = useModal();
-  const { packages: prostanonePackages } = usePackages('prostanone');
-  const { packages: menosetPackages } = usePackages('menoset');
+  const {
+    packages: allPackages,
+    loading: packagesLoading,
+    error: packagesError,
+    refetch: refetchPackages,
+  } = useAllPackages();
 
   const [formData, setFormData] = useState<CheckoutFormData>(INITIAL_FORM);
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
 
-  const allPackages = useMemo(() => {
-    const map = new Map<string, ProductPackage>();
-    ALL_PACKAGES.forEach(p => map.set(p.id, p));
-    prostanonePackages.forEach(p => map.set(p.id, p));
-    menosetPackages.forEach(p => map.set(p.id, p));
-    return Array.from(map.values());
-  }, [prostanonePackages, menosetPackages]);
+  const hasUnavailableItems = useMemo(
+    () =>
+      !packagesLoading &&
+      cart.some(item => !allPackages.some(p => p.id === item.packageId)),
+    [packagesLoading, cart, allPackages],
+  );
 
   const subtotal = useMemo(
     () =>
@@ -146,11 +148,19 @@ export function useCheckout() {
 
   /** Creates the order server-side; the server computes the authoritative total. */
   const createOrder = async (method: 'cod' | 'payaza' | 'korapay') => {
+    if (packagesLoading) {
+      throw new Error('Please wait for the latest prices to finish loading.');
+    }
+    if (hasUnavailableItems) {
+      throw new Error('One or more items in your cart are no longer available. Please return to your cart and remove them.');
+    }
+
     const res = await fetch(`${API_BASE}/api/orders`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         items: cart.map(i => ({ packageId: i.packageId, quantity: i.quantity })),
+        expectedTotal: total,
         name: formData.name.trim(),
         email: formData.email.trim().toLowerCase(),
         phone: formData.phone.trim(),
@@ -164,6 +174,12 @@ export function useCheckout() {
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
+      if (res.status === 409 && err?.code === 'PRICE_CHANGED') {
+        await refetchPackages();
+        throw new Error(
+          `Prices were just updated (new total: ₦${Number(err.totalAmount).toLocaleString('en-NG')}). Your summary has been refreshed — please review and confirm again.`,
+        );
+      }
       throw new Error(err?.error ?? `Order failed (${res.status})`);
     }
     return (await res.json()) as {
@@ -276,6 +292,10 @@ export function useCheckout() {
     step,
     setStep,
     loading,
+    packagesLoading,
+    packagesError,
+    hasUnavailableItems,
+    refetchPackages,
     paymentMethod,
     setPaymentMethod,
     gatewayChoice,

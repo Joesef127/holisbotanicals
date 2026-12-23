@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { and, eq, ne, isNull, or } from 'drizzle-orm';
 import { createHmac } from 'node:crypto';
 import { db } from '../db';
@@ -7,6 +7,7 @@ import { sendOrderConfirmationEmail } from '../utils/email';
 import { syncToSheet } from '../utils/sheets';
 import { safeEqual } from '../utils/validation';
 import { rateLimit } from '../middleware/rateLimit';
+import { logAudit } from '../utils/audit';
 import type { OrderRow } from '../utils/orders';
 
 const payments = new Hono();
@@ -140,7 +141,12 @@ export function orderToSheetPayload(o: OrderRow, step: string, status?: string) 
   };
 }
 
-async function verify(reference: string, gateway: 'payaza' | 'korapay') {
+async function verify(
+  reference: string,
+  gateway: 'payaza' | 'korapay',
+  c?: Context,
+  actorType: 'customer' | 'webhook' = 'customer',
+) {
   const order = await findOrderByReference(reference);
   if (!order) return { code: 404 as const, body: { status: 'unknown', message: 'Transaction reference not found' } };
 
@@ -153,6 +159,17 @@ async function verify(reference: string, gateway: 'payaza' | 'korapay') {
   if (result.state === 'error') return { code: 502 as const, body: { status: 'error', message: result.message } };
   if (result.state === 'failed') {
     await db.update(orders).set({ paymentStatus: 'failed', checkoutStep: 'payment_failed' }).where(eq(orders.id, order.id));
+    await logAudit(c ?? null, {
+      action: 'payment.failed',
+      category: 'payment',
+      severity: 'warning',
+      actorType,
+      actorId: actorType === 'webhook' ? gateway : (order.email || order.phone),
+      entityType: 'order',
+      entityId: order.orderId,
+      summary: `${gateway} payment failed for order ${order.orderId}`,
+      metadata: { gateway, reference },
+    });
     return { code: 200 as const, body: { status: 'failed', orderId: order.orderId } };
   }
   if (result.state !== 'success') return { code: 200 as const, body: { status: 'pending', orderId: order.orderId } };
@@ -160,10 +177,31 @@ async function verify(reference: string, gateway: 'payaza' | 'korapay') {
   if (result.currency !== 'NGN' || !(result.amount >= order.totalAmount)) {
     console.error(`[payments] amount/currency mismatch for ${reference}: got ${result.amount} ${result.currency}, expected ${order.totalAmount}`);
     await db.update(orders).set({ paymentStatus: 'underpaid', checkoutStep: 'payment_mismatch' }).where(eq(orders.id, order.id));
+    await logAudit(c ?? null, {
+      action: 'payment.underpaid',
+      category: 'payment',
+      severity: 'critical',
+      actorType,
+      actorId: actorType === 'webhook' ? gateway : (order.email || order.phone),
+      entityType: 'order',
+      entityId: order.orderId,
+      summary: `Underpaid/mismatched ${gateway} payment for ${order.orderId}: got ${result.amount} ${result.currency}, expected ₦${order.totalAmount.toLocaleString('en-NG')}`,
+      metadata: { gateway, reference, receivedAmount: result.amount, receivedCurrency: result.currency, expectedAmount: order.totalAmount },
+    });
     return { code: 200 as const, body: { status: 'failed', orderId: order.orderId, message: 'Amount mismatch' } };
   }
 
   await markOrderPaid(order);
+  await logAudit(c ?? null, {
+    action: 'payment.verified_paid',
+    category: 'payment',
+    actorType,
+    actorId: actorType === 'webhook' ? gateway : (order.email || order.phone),
+    entityType: 'order',
+    entityId: order.orderId,
+    summary: `Verified ${gateway} payment for order ${order.orderId} (₦${order.totalAmount.toLocaleString('en-NG')})`,
+    metadata: { gateway, reference, amount: result.amount, currency: result.currency },
+  });
   return { code: 200 as const, body: { status: 'success', orderId: order.orderId, totalAmount: order.totalAmount } };
 }
 
@@ -172,14 +210,14 @@ const limiter = rateLimit({ name: 'payments-verify', limit: 30, windowSeconds: 6
 payments.post('/verify-payaza', limiter, async (c) => {
   const { reference } = await c.req.json<{ reference?: string }>().catch(() => ({ reference: undefined }));
   if (!reference || typeof reference !== 'string') return c.json({ error: 'Missing transaction reference' }, 400);
-  const r = await verify(reference, 'payaza');
+  const r = await verify(reference, 'payaza', c, 'customer');
   return c.json(r.body, r.code);
 });
 
 payments.post('/verify-korapay', limiter, async (c) => {
   const { reference } = await c.req.json<{ reference?: string }>().catch(() => ({ reference: undefined }));
   if (!reference || typeof reference !== 'string') return c.json({ error: 'Missing transaction reference' }, 400);
-  const r = await verify(reference, 'korapay');
+  const r = await verify(reference, 'korapay', c, 'customer');
   return c.json(r.body, r.code);
 });
 
@@ -191,10 +229,21 @@ payments.post('/webhooks/korapay', async (c) => {
   const signature = c.req.header('x-korapay-signature') ?? '';
   if (!payload?.data) return c.json({ error: 'Invalid payload' }, 400);
   const expected = createHmac('sha256', secret).update(JSON.stringify(payload.data)).digest('hex');
-  if (!signature || !safeEqual(signature, expected)) return c.json({ error: 'Invalid signature' }, 401);
+  if (!signature || !safeEqual(signature, expected)) {
+    await logAudit(c, {
+      action: 'payment.webhook_invalid_signature',
+      category: 'payment',
+      severity: 'critical',
+      actorType: 'webhook',
+      actorId: 'korapay',
+      summary: 'Rejected KoraPay webhook with invalid HMAC signature',
+      metadata: { event: payload.event ?? null },
+    });
+    return c.json({ error: 'Invalid signature' }, 401);
+  }
 
   const reference = payload.data.reference;
-  if (reference && payload.event === 'charge.success') await verify(reference, 'korapay');
+  if (reference && payload.event === 'charge.success') await verify(reference, 'korapay', c, 'webhook');
   return c.json({ received: true });
 });
 
@@ -205,7 +254,7 @@ payments.post('/webhooks/payaza', async (c) => {
     | { transaction_reference?: string; merchant_reference?: string; reference?: string }
     | null;
   const reference = payload?.transaction_reference ?? payload?.merchant_reference ?? payload?.reference;
-  if (reference && typeof reference === 'string') await verify(reference, 'payaza');
+  if (reference && typeof reference === 'string') await verify(reference, 'payaza', c, 'webhook');
   return c.json({ received: true });
 });
 

@@ -2,11 +2,31 @@ import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import React from 'react';
 import OrderSummaryBox from '../../components/prostanone/OrderSummaryBox.tsx';
-import { PACKAGES } from '../../lib/constants.ts';
+import type { ProductPackage } from '../../types';
 
-const pkg = PACKAGES[0]; // Starter Pack — 1 container, ₦15,000
+const pkg: ProductPackage = {
+  id: 'starter',
+  name: 'Starter Pack',
+  containers: 1,
+  price: 15000,
+  originalPrice: 15000,
+  description: '1 Pack · 20 Days Supply',
+};
 
 describe('OrderSummaryBox component', () => {
+  it('shows loading placeholder when loading or pkg is null', () => {
+    render(
+      <OrderSummaryBox
+        pkg={null}
+        deliveryFee={0}
+        total={0}
+        deliveryLabel="FREE delivery in your area!"
+        loading
+      />,
+    );
+    expect(screen.getByText(/Loading latest prices/i)).toBeInTheDocument();
+  });
+
   it('shows the package name', () => {
     render(
       <OrderSummaryBox

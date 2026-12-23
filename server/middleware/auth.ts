@@ -2,13 +2,19 @@
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
+import { eq } from "drizzle-orm";
+import { db } from "../db";
+import { admins, adminSessions } from "../db/schema";
 import { safeEqual } from "../utils/validation";
 import { cookieSameSite, getAllowedOrigins } from "../config";
+import { logAudit } from "../utils/audit";
 
 export interface AdminPayload {
   adminId: number;
   email: string;
   phone?: string;
+  sid?: string;
+  tv?: number;
 }
 
 export type AdminEnv = { Variables: { admin: AdminPayload } };
@@ -71,6 +77,38 @@ export function createTrustDeviceCookie(adminId: number): string {
   return `${signature}.${payload}`;
 }
 
+export async function createAdminSession(
+  c: Context,
+  adminId: number,
+  isTrusted: boolean,
+): Promise<string | undefined> {
+  try {
+    const id = crypto.randomBytes(24).toString("hex");
+    const ipAddress =
+      c.req.header("x-real-ip") ??
+      c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ??
+      null;
+    const userAgent = c.req.header("user-agent") ?? null;
+    const expiresAt = new Date(Date.now() + SEVEN_DAYS_MS);
+
+    await db.insert(adminSessions).values({
+      id,
+      adminId,
+      ipAddress: ipAddress ? ipAddress.slice(0, 64) : null,
+      userAgent: userAgent ? userAgent.slice(0, 500) : null,
+      isTrusted,
+      expiresAt,
+    });
+
+    return id;
+  } catch (err) {
+    console.warn("[auth] failed to create admin session row:", err);
+    return undefined;
+  }
+}
+
+const LAST_SEEN_TOUCH_MS = 5 * 60 * 1000;
+
 export async function requireAdmin(c: Context<AdminEnv>, next: Next) {
   const authHeader = c.req.header("Authorization");
   const token = authHeader?.startsWith("Bearer ")
@@ -86,6 +124,16 @@ export async function requireAdmin(c: Context<AdminEnv>, next: Next) {
   if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
     const origin = c.req.header("Origin");
     if (origin && !getAllowedOrigins().includes(origin) && new URL(c.req.url).origin !== origin) {
+      await logAudit(c, {
+        action: "auth.unauthorized_access",
+        category: "auth",
+        severity: "warning",
+        actorType: "system",
+        entityType: "endpoint",
+        entityId: `${c.req.method} ${c.req.path}`,
+        summary: `Blocked admin request from forbidden origin: ${origin}`,
+        metadata: { origin, method: c.req.method, path: c.req.path },
+      });
       return c.json({ error: "Forbidden origin" }, 403);
     }
   }
@@ -93,7 +141,61 @@ export async function requireAdmin(c: Context<AdminEnv>, next: Next) {
   const payload = verifyJWT(token);
   if (!payload) {
     console.warn("requireAdmin: invalid or expired token", { ip: c.req.header("x-real-ip") });
+    await logAudit(c, {
+      action: "auth.unauthorized_access",
+      category: "auth",
+      severity: "warning",
+      actorType: "system",
+      entityType: "endpoint",
+      entityId: `${c.req.method} ${c.req.path}`,
+      summary: `Rejected invalid or expired session on ${c.req.method} ${c.req.path}`,
+      metadata: { method: c.req.method, path: c.req.path },
+    });
     return c.json({ error: "Invalid or expired session" }, 401);
+  }
+
+  // Verify tokenVersion against DB so password changes / revoke-others invalidate old JWTs
+  const [adminRow] = await db
+    .select({ tokenVersion: admins.tokenVersion })
+    .from(admins)
+    .where(eq(admins.id, payload.adminId));
+
+  if (!adminRow || (adminRow.tokenVersion ?? 0) !== (payload.tv ?? 0)) {
+    clearAdminTokenCookie(c);
+    return c.json({ error: "Session expired. Please sign in again." }, 401);
+  }
+
+  // If token carries a session id, confirm it hasn't been revoked or expired
+  if (payload.sid) {
+    const [sessionRow] = await db
+      .select({
+        id: adminSessions.id,
+        revokedAt: adminSessions.revokedAt,
+        expiresAt: adminSessions.expiresAt,
+        lastSeenAt: adminSessions.lastSeenAt,
+      })
+      .from(adminSessions)
+      .where(eq(adminSessions.id, payload.sid));
+
+    if (
+      !sessionRow ||
+      sessionRow.revokedAt !== null ||
+      (sessionRow.expiresAt && sessionRow.expiresAt.getTime() < Date.now())
+    ) {
+      clearAdminTokenCookie(c);
+      return c.json({ error: "Session has been revoked. Please sign in again." }, 401);
+    }
+
+    if (
+      !sessionRow.lastSeenAt ||
+      Date.now() - sessionRow.lastSeenAt.getTime() > LAST_SEEN_TOUCH_MS
+    ) {
+      void db
+        .update(adminSessions)
+        .set({ lastSeenAt: new Date() })
+        .where(eq(adminSessions.id, payload.sid))
+        .catch(() => {});
+    }
   }
 
   c.set("admin", payload);

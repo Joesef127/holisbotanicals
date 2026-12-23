@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { ProductPackage } from '../types';
 import { API_BASE } from '../lib/constants';
+import { broadcastContentChange } from '../utils/contentSync';
 import { useAuth } from '../context/AuthContext';
 import { useModal } from '../context/ModalContext';
 
@@ -51,8 +52,22 @@ export function usePackageForm({ pkg, defaultProductId = 'prostanone', onSaved, 
   const [error,    setError]    = useState('');
 
   const set = (field: keyof PackageForm) =>
-    (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-      setForm((f) => ({ ...f, [field]: e.target.value }));
+    (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      const value = e.target.value;
+      setForm((f) => {
+        const next = { ...f, [field]: value };
+        if (field === 'price' || field === 'originalPrice') {
+          const priceNum = parseInt(next.price, 10);
+          const origNum = parseInt(next.originalPrice, 10);
+          if (!Number.isNaN(priceNum) && !Number.isNaN(origNum) && origNum > priceNum) {
+            next.savingsText = (origNum - priceNum).toLocaleString('en-NG');
+          } else {
+            next.savingsText = '';
+          }
+        }
+        return next;
+      });
+    };
 
   const save = async () => {
     setError('');
@@ -96,6 +111,7 @@ export function usePackageForm({ pkg, defaultProductId = 'prostanone', onSaved, 
       }
 
       const saved: ProductPackage = await res.json();
+      broadcastContentChange({ resource: 'packages', productId: defaultProductId });
       onSaved(saved);
       onClose();
     } catch (err: any) {
@@ -128,6 +144,7 @@ export function usePackageForm({ pkg, defaultProductId = 'prostanone', onSaved, 
         return;
       }
       setDeleting(false);
+      broadcastContentChange({ resource: 'packages', productId: defaultProductId });
       onDeleted?.(pkg.id);
       onClose();
     } catch {

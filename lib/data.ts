@@ -1,7 +1,7 @@
 import { ShieldCheck, Leaf, Award, Truck, CheckCircle2, Zap, FlaskConical, Users, Clock, Moon, Droplets, Hourglass, AlertCircle, Flame, Frown } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { images } from '@/lib/index.ts';
-import { NAFDAC_REG_NO, PACKAGES, MENOSET_PACKAGES } from './constants';
+import { NAFDAC_REG_NO } from './constants';
 import type { ProductPackage } from '../types';
 
 export const SYMPTOMS: Array<{ icon: LucideIcon; text: string }> = [
@@ -89,17 +89,31 @@ export function getLowestPackagePrice(packages: ProductPackage[]): number | null
   return packages.reduce((min, p) => (p.price < min ? p.price : min), packages[0].price);
 }
 
+export function getSavingsLabel(pkg: {
+  price: number;
+  originalPrice?: number | null;
+  savingsText?: string | null;
+}): string | null {
+  if (pkg.originalPrice && pkg.originalPrice > pkg.price) {
+    return `Save ₦${(pkg.originalPrice - pkg.price).toLocaleString('en-NG')}`;
+  }
+  const raw = pkg.savingsText?.trim();
+  if (!raw || raw === '0') return null;
+  const stripped = raw.replace(/^save\s*/i, '').replace(/^₦\s*/, '').trim();
+  if (!stripped || stripped.startsWith('-') || stripped === '0') return null;
+  return `Save ₦${stripped}`;
+}
+
 export const productCardsData = [
   {
     productId: 'menoset' as const,
     title: 'Menoset',
     description: 'Targeted, non-hormonal botanical support for menstrual cycle comfort, PMS balance, and perimenopausal/menopausal hot flash relief.',
     benefits: [
-      'Soothes daytime hot flashes &amp; night sweats',
+      'Soothes daytime hot flashes & night sweats',
       'Promotes menstrual flow comfort and regularity',
       '100% Non-hormonal herbal tablets (60 count)'
     ],
-    startingPrice: getLowestPackagePrice(MENOSET_PACKAGES),
     priceUnit: "/ 30-day pack",
     image: images.menoset,
     // benefitsIcon: <Flower />,
@@ -130,7 +144,6 @@ export const productCardsData = [
       'Improves urinary flow strength and comfort',
       'NAFDAC Reg. No. A7-4976L · Trusted across Nigeria'
     ],
-    startingPrice: getLowestPackagePrice(PACKAGES),
     priceUnit: "/ 20-day pack",
     image: images.prostanone,
     // benefitsIcon: <ShieldCheck />,

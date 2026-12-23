@@ -22,7 +22,7 @@ const CreateBlog: React.FC = () => {
   });
 
   return (
-    <div className="min-h-screen bg-white pt-24">
+    <div className="min-h-screen bg-white">
       <CreateBlogTopBar
         isEditing={isEditing}
         saving={saving}

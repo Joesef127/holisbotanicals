@@ -1,5 +1,7 @@
 import React from "react";
 import { useSeoMeta } from "../hooks/useSeoMeta";
+import { usePackages } from "../hooks/usePackages";
+import { getLowestPackagePrice } from "../lib/data";
 import { PAGE_URLS, generateProductSchema, SITE_CONFIG } from "../lib/seo";
 import HeroSection from "@/components/prostanone/HeroSection";
 import TrustBar from "@/components/prostanone/TrustBar";
@@ -14,11 +16,24 @@ import FinalCTA from "@/components/prostanone/FinalCTA";
 import ProstanoneComplianceNotice from "@/components/prostanone/ProstanoneComplianceNotice";
 
 const Prostanone: React.FC = () => {
+    const { packages } = usePackages("prostanone");
+    const lowestPrice = getLowestPackagePrice(packages);
+    const highestPrice =
+        packages.length > 0
+            ? packages.reduce((max, p) => (p.price > max ? p.price : max), packages[0].price)
+            : null;
+    const priceRangeText =
+        lowestPrice !== null && highestPrice !== null
+            ? lowestPrice === highestPrice
+                ? ` From ₦${lowestPrice.toLocaleString("en-NG")}.`
+                : ` ₦${lowestPrice.toLocaleString("en-NG")} - ₦${highestPrice.toLocaleString("en-NG")}.`
+            : "";
+
     useSeoMeta(
         {
             title: "Prostanone Supplement - Natural Prostate Health Formula",
             description:
-                "Prostanone - NAFDAC certified natural prostate supplement with proven ingredients. Improve urinary flow, reduce nighttime bathroom visits, and support prostate wellness. ₦15,000 - ₦115,000.",
+                `Prostanone - NAFDAC certified natural prostate supplement with proven ingredients. Improve urinary flow, reduce nighttime bathroom visits, and support prostate wellness.${priceRangeText}`,
             keywords: [
                 "Prostanone supplement",
                 "prostate health formula",
@@ -41,7 +56,7 @@ const Prostanone: React.FC = () => {
                 brand: "Prostanone",
                 manufacturer: "Holis Botanical Gardens",
                 image: SITE_CONFIG.logo,
-                price: 39000,
+                price: lowestPrice ?? undefined,
                 currency: "NGN",
                 availability: "https://schema.org/InStock",
             }),

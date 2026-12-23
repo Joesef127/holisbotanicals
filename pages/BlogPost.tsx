@@ -1,4 +1,5 @@
 import { API_BASE } from "../lib/constants";
+import { subscribeContentChange } from "../utils/contentSync";
 import { useParams, Navigate } from "react-router-dom";
 import type { BlogPost as BlogPostType } from "../lib/blogData";
 import { useSeoMeta } from "../hooks/useSeoMeta";
@@ -17,20 +18,28 @@ const BlogPost: React.FC = () => {
 
   useEffect(() => {
     if (!slug) return;
-    fetch(`${API_BASE}/api/blog/${slug}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: BlogPostType | null) => setPost(data))
-      .catch(() => setPost(null));
-    fetch(`${API_BASE}/api/blog`)
-      .then((r) => r.json())
-      .then((all: BlogPostType[]) =>
-        setRelatedPosts(
-          Array.isArray(all)
-            ? all.filter((p) => p.slug !== slug).slice(0, 2)
-            : [],
-        ),
-      )
-      .catch(() => {});
+    const loadPost = (bustCache = false) => {
+      const qs = bustCache ? `?_t=${Date.now()}` : "";
+      const opts = bustCache ? { cache: "no-store" as const } : undefined;
+      fetch(`${API_BASE}/api/blog/${slug}${qs}`, opts)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: BlogPostType | null) => setPost(data))
+        .catch(() => setPost(null));
+      fetch(`${API_BASE}/api/blog${qs}`, opts)
+        .then((r) => r.json())
+        .then((all: BlogPostType[]) =>
+          setRelatedPosts(
+            Array.isArray(all)
+              ? all.filter((p) => p.slug !== slug).slice(0, 2)
+              : [],
+          ),
+        )
+        .catch(() => {});
+    };
+    loadPost(false);
+    return subscribeContentChange((event) => {
+      if (event.resource === "blog") loadPost(true);
+    });
   }, [slug]);
 
   // SEO configuration for blog post

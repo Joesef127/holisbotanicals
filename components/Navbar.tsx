@@ -4,6 +4,7 @@ import { Menu, X, ShoppingCart, UserCircle, ChevronDown, Droplets, Flower } from
 import { NAV_LINKS } from "../lib/constants.ts";
 import Button from "./Button";
 import ThemeToggle from "./ThemeToggle";
+import AnnouncementBanner from "./AnnouncementBanner";
 import { useApp } from "../context/AppContext";
 import { useAuth } from "../context/AuthContext";
 import { images } from "@/lib";
@@ -145,14 +146,16 @@ const Navbar: React.FC = () => {
   }, [location]);
 
   return (
-    <nav
-      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 
+    <header className="fixed top-0 left-0 right-0 z-50">
+      <AnnouncementBanner />
+      <nav
+        className={`relative w-full transition-all duration-300 
             ${scrolled || isOpen
           ? `${isAddedPage ? "bg-primary/90" : "bg-white/90"} 
             backdrop-blur-md shadow-md py-4`
           : "bg-transparent py-6"
         }`}
-    >
+      >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center">
           {/* Logo */}
@@ -220,7 +223,8 @@ const Navbar: React.FC = () => {
             ))}
             {isAdmin && (
               <Link
-                to="/admin/profile"
+                to="/admin"
+                title="Admin Dashboard"
                 className={`py-1.5 px-2 rounded-lg transition-colors
                   ${isAddedPage
                     ? "text-white hover:bg-white hover:text-primary"
@@ -354,7 +358,8 @@ const Navbar: React.FC = () => {
           <div className="md:hidden flex items-center gap-4 z-50">
             {isAdmin && (
               <Link
-                to="/admin/profile"
+                to="/admin"
+                title="Admin Dashboard"
                 className={`py-1.5 px-2 rounded-lg transition-colors
                   ${isAddedPage
                     ? isOpen ? "text-primary hover:bg-primary hover:text-white" : "text-white hover:bg-white hover:text-primary"
@@ -576,7 +581,8 @@ const Navbar: React.FC = () => {
           </div>
         </div>
       )}
-    </nav>
+      </nav>
+    </header>
   );
 };
 

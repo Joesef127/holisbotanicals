@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
+import React from 'react';
 import { usePackages } from '../../hooks/usePackages';
+import { PackagesProvider } from '../../context/PackagesContext';
 
 describe('usePackages Hook', () => {
   beforeEach(() => {
@@ -11,30 +13,19 @@ describe('usePackages Hook', () => {
     vi.clearAllMocks();
   });
 
-  it('should initialize with loading state', () => {
+  it('should initialize with empty packages, loading=true, and error=null', () => {
     (global.fetch as any).mockImplementationOnce(() => new Promise(() => {}));
     const { result } = renderHook(() => usePackages());
 
     expect(result.current.loading).toBe(true);
-    expect(result.current.packages).toBeDefined();
+    expect(result.current.packages).toEqual([]);
+    expect(result.current.error).toBeNull();
   });
 
   it('should fetch packages from API', async () => {
     const mockPackages = [
-      {
-        id: '1',
-        name: 'Basic',
-        price: 15000,
-        duration: '1 month',
-        features: ['Feature 1'],
-      },
-      {
-        id: '2',
-        name: 'Premium',
-        price: 35000,
-        duration: '3 months',
-        features: ['Feature 1', 'Feature 2'],
-      },
+      { id: '1', name: 'Basic', containers: 1, price: 15000, description: '1 Pack' },
+      { id: '2', name: 'Premium', containers: 3, price: 35000, description: '3 Packs' },
     ];
 
     (global.fetch as any).mockResolvedValueOnce({
@@ -44,94 +35,28 @@ describe('usePackages Hook', () => {
 
     const { result } = renderHook(() => usePackages());
 
-    await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 50));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
     });
 
     expect(result.current.packages).toEqual(mockPackages);
-    expect(result.current.loading).toBe(false);
+    expect(result.current.error).toBeNull();
   });
 
-  it('should handle API errors gracefully', async () => {
+  it('should set error and keep packages empty when API rejects (no hardcoded fallback)', async () => {
     (global.fetch as any).mockRejectedValueOnce(new Error('API Error'));
 
     const { result } = renderHook(() => usePackages());
 
-    await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 50));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
     });
 
-    // Should still have packages (fallback)
-    expect(result.current.packages).toBeDefined();
-    expect(result.current.loading).toBe(false);
+    expect(result.current.packages).toEqual([]);
+    expect(result.current.error).toBe('API Error');
   });
 
-  it('should use fallback packages if API fails', async () => {
-    (global.fetch as any).mockRejectedValueOnce(new Error('API Error'));
-
-    const { result } = renderHook(() => usePackages());
-
-    await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 50));
-    });
-
-    // Should have fallback packages
-    expect(result.current.packages.length).toBeGreaterThan(0);
-  });
-
-  it('should have refetch function', () => {
-    (global.fetch as any).mockResolvedValueOnce({
-      ok: true,
-      json: async () => [],
-    });
-
-    const { result } = renderHook(() => usePackages());
-
-    expect(result.current.refetch).toBeDefined();
-    expect(typeof result.current.refetch).toBe('function');
-  });
-
-  it('should refetch packages when refetch is called', async () => {
-    const mockPackages = [{ id: '1', name: 'Package', price: 15000 }];
-
-    (global.fetch as any)
-      .mockResolvedValueOnce({ ok: true, json: async () => [] })
-      .mockResolvedValueOnce({ ok: true, json: async () => mockPackages });
-
-    const { result } = renderHook(() => usePackages());
-
-    await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 50));
-    });
-
-    act(() => {
-      result.current.refetch();
-    });
-
-    await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 50));
-    });
-
-    expect(global.fetch).toHaveBeenCalledTimes(2);
-  });
-
-  it('should handle empty API response', async () => {
-    (global.fetch as any).mockResolvedValueOnce({
-      ok: true,
-      json: async () => null,
-    });
-
-    const { result } = renderHook(() => usePackages());
-
-    await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 50));
-    });
-
-    // Should keep fallback packages
-    expect(result.current.packages).toBeDefined();
-  });
-
-  it('should handle non-ok API response', async () => {
+  it('should set error and keep packages empty on non-ok API response', async () => {
     (global.fetch as any).mockResolvedValueOnce({
       ok: false,
       status: 500,
@@ -139,47 +64,56 @@ describe('usePackages Hook', () => {
 
     const { result } = renderHook(() => usePackages());
 
-    await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 50));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
     });
 
-    // Should keep fallback packages
-    expect(result.current.packages).toBeDefined();
-    expect(result.current.loading).toBe(false);
+    expect(result.current.packages).toEqual([]);
+    expect(result.current.error).toMatch(/500/);
   });
 
-  it('should cache packages to avoid unnecessary API calls', async () => {
-    const mockPackages = [{ id: '1', name: 'Package' }];
-    (global.fetch as any).mockResolvedValue({
+  it('should set error on invalid non-array API response', async () => {
+    (global.fetch as any).mockResolvedValueOnce({
       ok: true,
-      json: async () => mockPackages,
+      json: async () => null,
     });
 
-    const { result: result1 } = renderHook(() => usePackages());
-    const { result: result2 } = renderHook(() => usePackages());
+    const { result } = renderHook(() => usePackages());
 
-    await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 0));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
     });
 
-    // Both should have same data without additional calls
-    expect(result1.current.packages).toEqual(result2.current.packages);
+    expect(result.current.packages).toEqual([]);
+    expect(result.current.error).toMatch(/Invalid response/i);
   });
 
-  it('should fetch Menoset packages and fallback to MENOSET_PACKAGES', async () => {
-    (global.fetch as any).mockRejectedValueOnce(new Error('API Error'));
-    const { result } = renderHook(() => usePackages('menoset'));
+  it('should bust cache when refetch is called', async () => {
+    const initial = [{ id: '1', name: 'Old', containers: 1, price: 15000, description: '' }];
+    const updated = [{ id: '1', name: 'New', containers: 1, price: 18000, description: '' }];
 
-    await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 50));
+    (global.fetch as any)
+      .mockResolvedValueOnce({ ok: true, json: async () => initial })
+      .mockResolvedValueOnce({ ok: true, json: async () => updated });
+
+    const { result } = renderHook(() => usePackages());
+
+    await waitFor(() => {
+      expect(result.current.packages).toEqual(initial);
     });
 
-    expect(result.current.packages.length).toBeGreaterThan(0);
-    expect(result.current.packages[0].id).toContain('menoset');
+    await act(async () => {
+      await result.current.refetch();
+    });
+
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect((global.fetch as any).mock.calls[1][0]).toMatch(/\?_t=\d+/);
+    expect((global.fetch as any).mock.calls[1][1]).toEqual({ cache: 'no-store' });
+    expect(result.current.packages).toEqual(updated);
   });
 
-  it('should call fetch with productId query param for Menoset', async () => {
-    const mockPackages = [{ id: 'menoset-test', name: 'Menoset Test Pack', price: 15000 }];
+  it('should call dedicated menoset endpoint', async () => {
+    const mockPackages = [{ id: 'menoset-test', name: 'Menoset Test', containers: 1, price: 15000, description: '' }];
     (global.fetch as any).mockResolvedValueOnce({
       ok: true,
       json: async () => mockPackages,
@@ -187,29 +121,45 @@ describe('usePackages Hook', () => {
 
     const { result } = renderHook(() => usePackages('menoset'));
 
-    await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 50));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
     });
 
-    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/packages/menoset'));
-    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('productId=menoset'));
+    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/packages/menoset'), undefined);
     expect(result.current.packages).toEqual(mockPackages);
   });
 
-  it('should call fetch with dedicated prostanone endpoint', async () => {
-    const mockPackages = [{ id: 'prostanone-starter', name: 'Starter', price: 15000 }];
-    (global.fetch as any).mockResolvedValueOnce({
-      ok: true,
-      json: async () => mockPackages,
+  it('should share fetched packages across multiple consumers inside PackagesProvider with one fetch per product', async () => {
+    const pros = [{ id: 'starter', name: 'Starter', containers: 1, price: 16000, description: '' }];
+    const meno = [{ id: 'menoset-starter', name: 'Menoset Starter', containers: 1, price: 17000, description: '' }];
+
+    (global.fetch as any).mockImplementation((url: string) => {
+      if (url.includes('/api/packages/menoset')) {
+        return Promise.resolve({ ok: true, json: async () => meno });
+      }
+      return Promise.resolve({ ok: true, json: async () => pros });
     });
 
-    const { result } = renderHook(() => usePackages('prostanone'));
+    const wrapper = ({ children }: { children: React.ReactNode }) =>
+      React.createElement(PackagesProvider, null, children);
 
-    await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 50));
+    const { result } = renderHook(
+      () => ({
+        pros1: usePackages('prostanone'),
+        pros2: usePackages('prostanone'),
+        meno: usePackages('menoset'),
+      }),
+      { wrapper },
+    );
+
+    await waitFor(() => {
+      expect(result.current.pros1.loading).toBe(false);
+      expect(result.current.meno.loading).toBe(false);
     });
 
-    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/packages/prostanone'));
-    expect(result.current.packages).toEqual(mockPackages);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(result.current.pros1.packages).toEqual(pros);
+    expect(result.current.pros2.packages).toEqual(pros);
+    expect(result.current.meno.packages).toEqual(meno);
   });
 });

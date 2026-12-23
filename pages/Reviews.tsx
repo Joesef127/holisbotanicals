@@ -1,175 +1,194 @@
-import React, { useRef, useEffect, useState } from 'react';
-import { ShieldCheck, Star, MoreVertical, Pencil, Trash2, PlusCircle } from 'lucide-react';
+import React, { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ShieldCheck, Star, MessageSquareQuote } from 'lucide-react';
 import { useSeoMeta } from '../hooks/useSeoMeta';
 import { PAGE_URLS, SITE_CONFIG } from '../lib/seo';
 import { useTestimonials } from '../hooks/useTestimonials';
-import { useAuth } from '../context/AuthContext';
-import { useModal } from '../context/ModalContext';
-import { Testimonial } from '../types';
-import { API_BASE } from '../lib/constants';
-import TestimonialEditModal from '../components/prostanone/TestimonialEditModal';
 import ProstanoneComplianceNotice from '../components/prostanone/ProstanoneComplianceNotice';
-import ReviewsSkeleton from '../components/skeleton-loaders/reviews/ReviewsSkeleton';
+import MenosetComplianceNotice from '../components/menoset/MenosetComplianceNotice';
+import Skeleton from '../components/skeleton-loaders/Skeleton';
 
-/* ── Per-card admin menu ── */
-const TestimonialMenu: React.FC<{ onEdit: () => void; onDelete: () => void }> = ({ onEdit, onDelete }) => {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+type ProductTab = 'prostanone' | 'menoset';
 
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
-
-  return (
-    <div ref={ref} className="absolute top-3 right-3 z-10">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="w-7 h-7 flex items-center justify-center rounded-full bg-white/80 hover:bg-white shadow text-gray-400 hover:text-gray-700 transition-colors"
-        title="Review options"
-      >
-        <MoreVertical className="w-4 h-4" />
-      </button>
-      {open && (
-        <div className="absolute right-0 mt-1 w-36 bg-white border border-gray-100 rounded-xl shadow-xl py-1 z-20">
-          <button
-            type="button"
-            onClick={() => { onEdit(); setOpen(false); }}
-            className="flex items-center gap-2.5 w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
-          >
-            <Pencil className="w-3.5 h-3.5 text-primary" /> Edit
-          </button>
-          <button
-            type="button"
-            onClick={() => { onDelete(); setOpen(false); }}
-            className="flex items-center gap-2.5 w-full px-4 py-2 text-sm text-rose-600 hover:bg-rose-50 transition-colors"
-          >
-            <Trash2 className="w-3.5 h-3.5" /> Delete
-          </button>
-        </div>
-      )}
-    </div>
-  );
-};
-
-/* ── Reviews Page ── */
 const Reviews: React.FC = () => {
-  // SEO configuration for reviews page
   useSeoMeta({
-    title: "Customer Reviews - Prostanone Prostate Supplement",
-    description: "Read real customer reviews and testimonials about Prostanone. See how our natural prostate health supplement has helped thousands improve their wellness.",
+    title: 'Customer Reviews - Prostanone & Menoset | Holis Botanicals',
+    description:
+      'Read real customer reviews and testimonials for Prostanone and Menoset. See how our natural herbal supplements have helped thousands improve their wellness.',
     keywords: [
-      "Prostanone reviews",
-      "customer testimonials",
-      "prostate supplement reviews",
-      "user feedback",
-      "Prostanone results",
+      'Holis Botanicals reviews',
+      'Prostanone reviews',
+      'Menoset reviews',
+      'customer testimonials',
+      'herbal supplement reviews',
     ],
     url: PAGE_URLS.reviews,
     image: SITE_CONFIG.defaultImage,
-    imageAlt: "Prostanone Customer Reviews",
-    type: "website",
+    imageAlt: 'Holis Botanicals Customer Reviews',
+    type: 'website',
   });
 
-  const { testimonials, loading, refetch } = useTestimonials();
-  const { isAdmin } = useAuth();
-  const { showConfirm } = useModal();
-  const [editing, setEditing] = useState<Testimonial | null>(null);
-  const [modalOpen, setModalOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialProduct: ProductTab =
+    searchParams.get('product') === 'menoset' ? 'menoset' : 'prostanone';
+  const [activeTab, setActiveTab] = useState<ProductTab>(initialProduct);
 
-  const openEdit = (t: Testimonial) => { setEditing(t); setModalOpen(true); };
-  const openAdd = () => { setEditing(null); setModalOpen(true); };
+  const prostanone = useTestimonials('prostanone');
+  const menoset = useTestimonials('menoset');
 
-  if (loading) return <ReviewsSkeleton />;
+  const current = activeTab === 'prostanone' ? prostanone : menoset;
+  const activeLabel = activeTab === 'prostanone' ? 'Prostanone' : 'Menoset';
 
-  const handleDelete = async (id: number) => {
-    const confirmed = await showConfirm({
-      title: 'Delete Review',
-      message: 'Remove this review permanently? This cannot be undone.',
-      confirmLabel: 'Delete',
-      cancelLabel: 'Cancel',
-      destructive: true,
-    });
-    if (!confirmed) return;
-    await fetch(`${API_BASE}/api/testimonials/${id}`, {
-      method: 'DELETE',
-      credentials: 'include',
-    });
-    refetch();
+  const handleTabChange = (tab: ProductTab) => {
+    setActiveTab(tab);
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'menoset') {
+      next.set('product', 'menoset');
+    } else {
+      next.delete('product');
+    }
+    setSearchParams(next, { replace: true });
   };
 
   return (
     <div className="pt-20 bg-background min-h-screen">
-      <section className="bg-primary text-white py-20 text-center">
+      <section className="bg-primary text-white py-20 pb-24 text-center">
         <div className="max-w-4xl mx-auto px-4">
-          <h1 className="text-4xl font-bold mb-4">Real Men. Real Results.</h1>
-          <p className="text-xl text-white/80">
-            See how Prostanone has helped thousands of Nigerian men reclaim their nights.
+          <h1 className="text-4xl font-bold mb-4">Real Customers. Real Results.</h1>
+          <p className="text-lg sm:text-xl text-white/80">
+            See how Prostanone and Menoset have helped thousands of Nigerians feel their best every day.
           </p>
         </div>
       </section>
 
-      <section className="py-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {isAdmin && (
-          <div className="flex justify-center mb-10">
+      {/* Floating sticky product switcher */}
+      <div className="sticky top-20 z-30 flex justify-center -mt-7 px-4 pointer-events-none">
+        <div
+          role="tablist"
+          aria-label="Filter reviews by product"
+          className="pointer-events-auto inline-flex items-center gap-1 p-1.5 rounded-full bg-white border border-border shadow-lg"
+        >
+          {(
+            [
+              { id: 'prostanone', label: 'Prostanone', count: prostanone.testimonials.length },
+              { id: 'menoset', label: 'Menoset', count: menoset.testimonials.length },
+            ] as const
+          ).map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => handleTabChange(tab.id)}
+                className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-primary text-white shadow-sm'
+                    : 'text-text-muted hover:text-primary hover:bg-primary/5'
+                }`}
+              >
+                <span>{tab.label}</span>
+                {tab.count > 0 && (
+                  <span
+                    className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                      isActive
+                        ? 'bg-white/20 text-white'
+                        : 'bg-background text-text-muted'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <section className="py-16 sm:py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        {current.loading && current.testimonials.length === 0 ? (
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div
+                key={i}
+                className="bg-white p-8 rounded-2xl border border-border shadow-sm space-y-4"
+              >
+                <Skeleton className="h-4 w-28 rounded-full" />
+                <div className="space-y-2">
+                  <Skeleton className="h-4 w-full rounded" />
+                  <Skeleton className="h-4 w-5/6 rounded" />
+                  <Skeleton className="h-4 w-2/3 rounded" />
+                </div>
+                <div className="flex items-center gap-3 pt-2">
+                  <Skeleton className="w-10 h-10 rounded-full shrink-0" />
+                  <div className="space-y-1.5 flex-1">
+                    <Skeleton className="h-3.5 w-24 rounded" />
+                    <Skeleton className="h-3 w-36 rounded" />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : !current.loading && current.error && current.testimonials.length === 0 ? (
+          <div className="max-w-md mx-auto text-center bg-white border border-red-200 rounded-2xl p-8 shadow-sm">
+            <p className="text-sm text-gray-700 mb-4">
+              Couldn&apos;t load {activeLabel} reviews right now. Please try again.
+            </p>
             <button
               type="button"
-              onClick={openAdd}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-white text-sm font-semibold hover:bg-primary/90 transition-colors shadow-sm"
+              onClick={() => void current.refetch()}
+              className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-primary text-white text-sm font-semibold hover:bg-primary/90 transition-colors cursor-pointer"
             >
-              <PlusCircle className="w-4 h-4" />
-              Add Review
+              Retry
             </button>
           </div>
+        ) : current.testimonials.length === 0 ? (
+          <div className="max-w-md mx-auto text-center bg-white border border-border rounded-2xl p-10 shadow-sm">
+            <MessageSquareQuote className="w-10 h-10 text-text-muted/40 mx-auto mb-3" />
+            <p className="text-base font-semibold text-text mb-1">
+              No {activeLabel} reviews yet
+            </p>
+            <p className="text-sm text-text-muted">
+              Verified customer stories for {activeLabel} will appear here soon.
+            </p>
+          </div>
+        ) : (
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+            {current.testimonials.map((t) => (
+              <div
+                key={t.id}
+                className="relative bg-white p-8 rounded-2xl border border-border shadow-sm hover:shadow-lg transition-shadow"
+              >
+                <div className="flex gap-1 mb-4 text-accent">
+                  {[...Array(t.rating ?? 5)].map((_, i) => (
+                    <Star key={i} size={16} fill="currentColor" />
+                  ))}
+                </div>
+                <p className="text-text leading-relaxed mb-6 italic">&ldquo;{t.text}&rdquo;</p>
+                <div className="flex items-center gap-4">
+                  <div className="w-10 h-10 bg-gray-200 rounded-full flex items-center justify-center font-bold text-gray-500">
+                    {t.name[0]}
+                  </div>
+                  <div>
+                    <p className="font-bold text-primary">{t.name}</p>
+                    <p className="text-xs text-text-muted flex items-center gap-1">
+                      <ShieldCheck size={12} className="text-green-500" />
+                      Verified Purchase{t.location ? ` • ${t.location}` : ''}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
         )}
-
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {testimonials.map((t) => (
-            <div
-              key={t.id}
-              className="relative bg-white p-8 rounded-2xl shadow-sm hover:shadow-lg transition-shadow"
-            >
-              {isAdmin && (
-                <TestimonialMenu
-                  onEdit={() => openEdit(t)}
-                  onDelete={() => handleDelete(t.id)}
-                />
-              )}
-              <div className="flex gap-1 mb-4 text-accent">
-                {[...Array(t.rating ?? 5)].map((_, i) => (
-                  <Star key={i} size={16} fill="currentColor" />
-                ))}
-              </div>
-              <p className="text-text leading-relaxed mb-6 italic">"{t.text}"</p>
-              <div className="flex items-center gap-4">
-                <div className="w-10 h-10 bg-gray-200 rounded-full flex items-center justify-center font-bold text-gray-500">
-                  {t.name[0]}
-                </div>
-                <div>
-                  <p className="font-bold text-primary">{t.name}</p>
-                  <p className="text-xs text-text-muted flex items-center gap-1">
-                    <ShieldCheck size={12} className="text-green-500" />
-                    Verified Purchase{t.location ? ` • ${t.location}` : ''}
-                  </p>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
       </section>
 
-      {modalOpen && (
-        <TestimonialEditModal
-          testimonial={editing}
-          onClose={() => setModalOpen(false)}
-          onSaved={() => { setModalOpen(false); refetch(); }}
-        />
+      {activeTab === 'prostanone' ? (
+        <ProstanoneComplianceNotice />
+      ) : (
+        <MenosetComplianceNotice />
       )}
-      <ProstanoneComplianceNotice />
     </div>
   );
 };

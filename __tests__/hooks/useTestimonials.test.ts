@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import { useTestimonials } from '../../hooks/useTestimonials';
 
 describe('useTestimonials Hook', () => {
@@ -11,9 +11,9 @@ describe('useTestimonials Hook', () => {
     vi.clearAllMocks();
   });
 
-  it('should initialize with default Prostanone fallback testimonials and fetch from API', async () => {
+  it('should initialize empty with loading=true and fetch Prostanone testimonials from API', async () => {
     const mockTestimonials = [
-      { id: 1, name: 'John D.', text: 'Great supplement', rating: 5 },
+      { id: 1, name: 'John D.', text: 'Great supplement', rating: 5, age: null, location: null },
     ];
     (global.fetch as any).mockResolvedValueOnce({
       ok: true,
@@ -21,19 +21,21 @@ describe('useTestimonials Hook', () => {
     });
 
     const { result } = renderHook(() => useTestimonials());
+    expect(result.current.testimonials).toEqual([]);
+    expect(result.current.loading).toBe(true);
 
-    await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 50));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
     });
 
-    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('productId=prostanone'));
+    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('productId=prostanone'), undefined);
     expect(result.current.testimonials).toEqual(mockTestimonials);
-    expect(result.current.loading).toBe(false);
+    expect(result.current.error).toBeNull();
   });
 
   it('should fetch Menoset testimonials with productId=menoset', async () => {
     const mockMenoset = [
-      { id: 101, name: 'Amina B.', text: 'Menoset works great', rating: 5, productId: 'menoset' },
+      { id: 101, name: 'Amina B.', text: 'Menoset works great', rating: 5, productId: 'menoset', age: null, location: 'Lagos' },
     ];
     (global.fetch as any).mockResolvedValueOnce({
       ok: true,
@@ -42,25 +44,24 @@ describe('useTestimonials Hook', () => {
 
     const { result } = renderHook(() => useTestimonials('menoset'));
 
-    await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 50));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
     });
 
-    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('productId=menoset'));
+    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('productId=menoset'), undefined);
     expect(result.current.testimonials).toEqual(mockMenoset);
   });
 
-  it('should fallback to MENOSET_TESTIMONIALS when API call fails for Menoset', async () => {
+  it('should expose error and keep empty array when API call fails (no hardcoded fallback)', async () => {
     (global.fetch as any).mockRejectedValueOnce(new Error('Network error'));
 
     const { result } = renderHook(() => useTestimonials('menoset'));
 
-    await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 50));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
     });
 
-    expect(result.current.testimonials.length).toBeGreaterThan(0);
-    expect(result.current.testimonials[0].name).toBe('Amina B.');
-    expect(result.current.loading).toBe(false);
+    expect(result.current.testimonials).toEqual([]);
+    expect(result.current.error).toBe('Network error');
   });
 });
