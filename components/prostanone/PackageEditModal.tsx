@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { X, Save, Package, Trash2, Check, ArrowRight, Eye, Edit3, ShieldCheck } from "lucide-react";
 import { ProductPackage } from "../../types";
 import { usePackageForm } from "../../hooks/usePackageForm";
+import { getSavingsLabel } from "../../lib/data";
 import Button from "../Button";
 import { CheckItem } from "./shared";
 
@@ -69,6 +70,11 @@ const LiveCardPreview: React.FC<{
   const containers = Math.max(1, parseInt(form.containers, 10) || 1);
   const priceNum = parseInt(form.price, 10) || 0;
   const originalPriceNum = form.originalPrice ? parseInt(form.originalPrice, 10) : undefined;
+  const savingsLabel = getSavingsLabel({
+    price: priceNum,
+    originalPrice: originalPriceNum,
+    savingsText: form.savingsText,
+  });
   const name = form.name.trim() || (product === 'menoset' ? 'Menoset Plan' : 'Prostanone Package');
 
   if (product === 'menoset') {
@@ -127,9 +133,9 @@ const LiveCardPreview: React.FC<{
               </div>
 
               <div className="mt-1.5 flex items-center justify-between">
-                {form.savingsText?.trim() ? (
+                {savingsLabel ? (
                   <span className="inline-block rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                    {form.savingsText.trim()}
+                    {savingsLabel}
                   </span>
                 ) : (
                   <span className="text-[10px] text-text-muted">Standard Rate</span>
@@ -221,9 +227,9 @@ const LiveCardPreview: React.FC<{
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 mb-3">
-            {originalPriceNum && (
+            {savingsLabel && (
               <span className="inline-block bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] px-2 py-0.5 rounded-full font-semibold">
-                Save ₦{(originalPriceNum - priceNum).toLocaleString()}
+                {savingsLabel}
               </span>
             )}
             <span className="inline-block bg-amber-50 text-amber-700 border border-amber-200 text-[10px] px-2 py-0.5 rounded-full font-medium">
@@ -454,11 +460,10 @@ const PackageEditModal: React.FC<Props> = ({
                   <input
                     id="pkg-savingsText"
                     type="text"
-                    value={`${form.originalPrice && form.price ? form.savingsText = (Number(form.originalPrice) - Number(form.price)).toLocaleString() : ''}`}
+                    value={form.savingsText}
                     onChange={set("savingsText")}
                     placeholder="5,000"
                     className={inputClass}
-                    // disabled
                   />
                 </Field>
                 <Field id="pkg-badge" label="Top Badge" hint={isMenoset ? 'e.g. "MOST POPULAR"' : 'e.g. "RECOMMENDED"'}>

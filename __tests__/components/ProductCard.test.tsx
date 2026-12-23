@@ -4,7 +4,6 @@ import { MemoryRouter } from 'react-router-dom';
 import React from 'react';
 import ProductCard from '../../components/new-home/ProductCard';
 import { productCardsData, getLowestPackagePrice } from '../../lib/data';
-import { MENOSET_PACKAGES, PACKAGES } from '../../lib/constants';
 
 describe('ProductCard dynamic lowest starting price', () => {
   beforeEach(() => {
@@ -31,6 +30,19 @@ describe('ProductCard dynamic lowest starting price', () => {
     ).toBe(18500);
   });
 
+  it('does not show a hardcoded price while loading', () => {
+    global.fetch = vi.fn(() => new Promise(() => {})) as typeof fetch;
+
+    render(
+      <MemoryRouter>
+        <ProductCard product={productCardsData[0]} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText(/Loading price/i)).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('₦15,000');
+  });
+
   it('displays the lowest live price from /api/packages/<productId> even when unsorted', async () => {
     global.fetch = vi.fn().mockResolvedValueOnce({
       ok: true,
@@ -52,10 +64,8 @@ describe('ProductCard dynamic lowest starting price', () => {
     });
   });
 
-  it('falls back cleanly to static lowest package price when fetch fails', async () => {
+  it('displays "—" cleanly instead of hardcoded price when fetch fails', async () => {
     global.fetch = vi.fn().mockRejectedValueOnce(new Error('network error'));
-    const expectedProstanoneMin = Math.min(...PACKAGES.map((p) => p.price));
-    const expectedMenosetMin = Math.min(...MENOSET_PACKAGES.map((p) => p.price));
 
     render(
       <MemoryRouter>
@@ -64,11 +74,9 @@ describe('ProductCard dynamic lowest starting price', () => {
     );
 
     await waitFor(() => {
-      expect(
-        screen.getByText(new RegExp(`₦${expectedProstanoneMin.toLocaleString('en-NG')}`)),
-      ).toBeInTheDocument();
+      expect(document.body.textContent).toContain('—');
     });
-    expect(productCardsData[0].startingPrice).toBe(expectedMenosetMin);
+    expect(document.body.textContent).not.toContain('₦15,000');
     expect(document.body.textContent).not.toContain('Infinity');
     expect(document.body.textContent).not.toContain('NaN');
   });

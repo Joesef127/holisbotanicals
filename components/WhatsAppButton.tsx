@@ -2,18 +2,22 @@ import React from 'react';
 import { MessageCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useApp } from '../context/AppContext';
-import { ALL_PACKAGES } from '../lib/constants';
+import { useAllPackages } from '../hooks/usePackages';
 
 const WHATSAPP_NUMBER = '2348155931140';
 
 const WhatsAppButton: React.FC = () => {
     const { cart } = useApp();
+    const { packages: allPackages } = useAllPackages();
 
     const buildMessage = () => {
         if (cart.length > 0) {
-            const pkg = ALL_PACKAGES.find(p => p.id === cart[0].packageId);
+            const pkg = allPackages.find(p => p.id === cart[0].packageId);
             const name = pkg ? pkg.name : cart[0].packageId;
-            const productName = pkg?.productId === 'menoset' ? 'Menoset' : 'Prostanone';
+            const productName =
+                pkg?.productId === 'menoset' || cart[0].packageId.startsWith('menoset')
+                    ? 'Menoset'
+                    : 'Prostanone';
             return `Hi, I would like to order ${productName} - ${name}.`;
         }
         return "Hi, I would like to place an order.";

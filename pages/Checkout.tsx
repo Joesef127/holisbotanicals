@@ -35,6 +35,10 @@ const Checkout: React.FC = () => {
     step,
     setStep,
     loading,
+    packagesLoading,
+    packagesError,
+    hasUnavailableItems,
+    refetchPackages,
     paymentMethod,
     setPaymentMethod,
     gatewayChoice,
@@ -58,9 +62,33 @@ const Checkout: React.FC = () => {
     );
   }
 
+  if (!packagesLoading && packagesError && allPackages.length === 0) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-background px-4 text-center">
+        <div className="max-w-md bg-white border border-red-200 rounded-3xl p-8 shadow-sm">
+          <h2 className="text-xl font-bold mb-2">Unable to load latest prices</h2>
+          <p className="text-sm text-text-muted mb-6">
+            We couldn&apos;t verify live package prices right now. Please try again before checking out.
+          </p>
+          <Button onClick={() => void refetchPackages()}>Retry Loading Prices</Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen pt-24 pb-12 bg-background px-4">
       <div className="max-w-3xl mx-auto">
+        {hasUnavailableItems && (
+          <div className="mb-6 bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl p-4 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <span>
+              One or more items in your cart are no longer available. Please review your cart before placing an order.
+            </span>
+            <Button size="sm" variant="outline" onClick={() => navigate('/summary')}>
+              Review Cart
+            </Button>
+          </div>
+        )}
         <CheckoutProgressBar currentStep={step} />
 
         <div className="bg-white rounded-3xl shadow-sm p-8">
@@ -111,6 +139,8 @@ const Checkout: React.FC = () => {
                   state={formData.state}
                   gatewayChoice={gatewayChoice}
                   loading={loading}
+                  packagesLoading={packagesLoading}
+                  disabled={hasUnavailableItems}
                   onSubmit={handlePayment}
                   onBack={handleBack}
                 />
@@ -127,6 +157,8 @@ const Checkout: React.FC = () => {
                   finalDeliveryFee={finalDeliveryFee}
                   total={total}
                   loading={loading}
+                  packagesLoading={packagesLoading}
+                  disabled={hasUnavailableItems}
                   onSubmit={handleCODSubmit}
                   onBack={handleBack}
                 />

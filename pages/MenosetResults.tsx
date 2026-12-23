@@ -12,9 +12,13 @@ import {
     Flower,
 } from "lucide-react";
 import Button from "../components/Button";
-import { MENOSET_NAFDAC_REG_NO, MENOSET_PACKAGES } from "../lib/constants";
+import Skeleton from "../components/skeleton-loaders/Skeleton";
+import { MENOSET_NAFDAC_REG_NO } from "../lib/constants";
+import { getSavingsLabel } from "../lib/data";
+import { usePackages } from "../hooks/usePackages";
 import { useApp } from "../context/AppContext";
 import { useSeoMeta } from "../hooks/useSeoMeta";
+import type { ProductPackage } from "../types";
 
 type Answers = Record<string, string | string[]>;
 
@@ -29,7 +33,8 @@ const frequencyWeight: Record<string, number> = {
 interface ProtocolResult {
     symptoms: string[];
     cycle: string;
-    pack: (typeof MENOSET_PACKAGES)[number];
+    packageId: string;
+    pack: ProductPackage | null;
     title: string;
     copy: string;
     level: string;
@@ -38,7 +43,7 @@ interface ProtocolResult {
     timeline: Array<{ label: string; height: number; text: string }>;
 }
 
-function resultFor(answers: Answers): ProtocolResult {
+function resultFor(answers: Answers, packages: ProductPackage[]): ProtocolResult {
     const symptoms = (answers.symptoms as string[] | undefined) ?? [];
     const priority = (answers.priority as string | undefined) ?? "";
     const cycle = (answers.cycle as string | undefined) ?? "Not specified";
@@ -93,8 +98,9 @@ function resultFor(answers: Answers): ProtocolResult {
     }
 
     const pack =
-        MENOSET_PACKAGES.find((item) => item.id === packageId) ||
-        MENOSET_PACKAGES[1];
+        packages.find((item) => item.id === packageId) ??
+        packages[0] ??
+        null;
 
     // Determine tailored focus areas
     const focusAreas: string[] = [];
@@ -125,14 +131,14 @@ function resultFor(answers: Answers): ProtocolResult {
 
     // Determine timeline milestones
     let timeline: Array<{ label: string; height: number; text: string }>;
-    if (pack.id === "menoset-wellness") {
+    if (packageId === "menoset-wellness") {
         timeline = [
             { label: "Month 1", height: 25, text: "Adaptation" },
             { label: "Month 2", height: 50, text: "Relief" },
             { label: "Month 4", height: 75, text: "Balance" },
             { label: "Month 6", height: 95, text: "Optimal" },
         ];
-    } else if (pack.id === "menoset-starter") {
+    } else if (packageId === "menoset-starter") {
         timeline = [
             { label: "Week 1", height: 25, text: "Start" },
             { label: "Week 2", height: 50, text: "Uptake" },
@@ -151,6 +157,7 @@ function resultFor(answers: Answers): ProtocolResult {
     return {
         symptoms,
         cycle,
+        packageId,
         pack,
         title,
         copy,
@@ -165,6 +172,7 @@ const MenosetResults: React.FC = () => {
     const location = useLocation();
     const navigate = useNavigate();
     const { addToCart } = useApp();
+    const { packages, loading, error, refetch } = usePackages("menoset");
     const answers = (location.state as { answers?: Answers } | null)?.answers;
 
     useSeoMeta({
@@ -183,9 +191,17 @@ const MenosetResults: React.FC = () => {
 
     if (!answers) return null;
 
-    const result = resultFor(answers);
+    const result = resultFor(answers, packages);
+    const starterPack =
+        packages.find((p) => p.id === "menoset-starter") ??
+        packages.reduce<ProductPackage | null>(
+            (min, p) => (!min || p.price < min.price ? p : min),
+            null,
+        );
+    const savingsLabel = result.pack ? getSavingsLabel(result.pack) : null;
 
     const handleClaim = () => {
+        if (!result.pack) return;
         addToCart(result.pack.id);
         navigate("/summary");
     };
@@ -350,132 +366,168 @@ const MenosetResults: React.FC = () => {
                                     <Leaf className="h-3.5 w-3.5" /> Recommended
                                     Protocol
                                 </span>
-                                {result.pack.badge && (
+                                {result.pack?.badge && (
                                     <span className="rounded-full bg-[#f4cf80] px-3 py-0.5 text-[11px] font-extrabold uppercase text-primary">
                                         {result.pack.badge}
                                     </span>
                                 )}
                             </div>
 
-                            <h3 className="mb-2 text-2xl font-bold sm:text-3xl">
-                                {result.pack.name}
-                            </h3>
-
-                            {result.pack.originalPrice &&
-                                result.pack.originalPrice >
-                                result.pack.price && (
-                                    <div className="text-sm font-medium text-white/60 line-through">
-                                        Was ₦
-                                        {result.pack.originalPrice.toLocaleString()}
-                                    </div>
-                                )}
-
-                            <div className="mb-5 text-3xl font-extrabold text-[#f4cf80] sm:text-4xl">
-                                ₦{result.pack.price.toLocaleString()}
-                            </div>
-
-                            <p className="mb-6 border-l-2 border-[#f4cf80] pl-4 text-sm leading-relaxed text-white/85">
-                                {result.pack.description}
-                                {result.pack.savingsText && (
-                                    <span className="mt-1 block font-bold text-[#f4cf80]">
-                                        {result.pack.savingsText} with this
-                                        bundle
-                                    </span>
-                                )}
-                            </p>
-
-                            {/* Usage Note */}
-                            {result.pack.usageNote && (
-                                <div className="mb-6 flex items-center gap-2.5 rounded-xl bg-white/10 p-3.5 text-xs font-bold leading-tight text-[#f4cf80]">
-                                    <Clock className="h-4 w-4 shrink-0" />
-                                    <span>{result.pack.usageNote}</span>
+                            {loading && !result.pack ? (
+                                <div className="space-y-4 py-4">
+                                    <Skeleton className="h-8 w-2/3 bg-white/20" />
+                                    <Skeleton className="h-10 w-1/2 bg-white/20" />
+                                    <p className="text-xs text-white/75 animate-pulse">
+                                        Loading latest prices…
+                                    </p>
+                                    <Skeleton className="h-16 w-full bg-white/15" />
+                                    <Skeleton className="h-12 w-full rounded-xl bg-white/20" />
                                 </div>
-                            )}
+                            ) : !result.pack ? (
+                                <div className="space-y-4 py-6">
+                                    <p className="text-sm text-white/85">
+                                        {error
+                                            ? "Couldn't load the latest Menoset package prices right now."
+                                            : "No Menoset packages are currently available."}
+                                    </p>
+                                    <Button
+                                        variant="outline"
+                                        onClick={() => void refetch()}
+                                        className="border-white/30 text-white hover:bg-white hover:text-primary"
+                                    >
+                                        Retry Loading Prices
+                                    </Button>
+                                </div>
+                            ) : (
+                                <>
+                                    <h3 className="mb-2 text-2xl font-bold sm:text-3xl">
+                                        {result.pack.name}
+                                    </h3>
 
-                            {/* Trust & Botanical specs list */}
-                            <ul className="mb-8 space-y-3 text-sm text-white/90">
-                                <li className="flex items-center gap-2.5">
-                                    <Shield className="h-4 w-4 text-[#f4cf80]" />
-                                    <span>
-                                        {result.pack.containers} Pack
-                                        {result.pack.containers > 1 ? "s" : ""}{" "}
-                                        · Sealed Botanical Protection
-                                    </span>
-                                </li>
-                                <li className="flex items-center gap-2.5">
-                                    <CheckCircle2 className="h-4 w-4 text-[#f4cf80]" />
-                                    <span>
-                                        NAFDAC Registered Herbal Formula (
-                                        {MENOSET_NAFDAC_REG_NO})
-                                    </span>
-                                </li>
-                                <li className="flex items-center gap-2.5">
-                                    <Leaf className="h-4 w-4 text-[#f4cf80]" />
-                                    <span>
-                                        Black Cohosh, Dong Quai, Vitex & Blue
-                                        Cohosh
-                                    </span>
-                                </li>
-                                <li className="flex items-center gap-2.5">
-                                    <CheckCircle2 className="h-4 w-4 text-[#f4cf80]" />
-                                    <span>
-                                        {result.pack.deliveryText ||
-                                            "Nationwide delivery available"}
-                                    </span>
-                                </li>
-                            </ul>
+                                    {result.pack.originalPrice &&
+                                        result.pack.originalPrice >
+                                        result.pack.price && (
+                                            <div className="text-sm font-medium text-white/60 line-through">
+                                                Was ₦
+                                                {result.pack.originalPrice.toLocaleString()}
+                                            </div>
+                                        )}
 
-                            {/* Primary Action Button */}
-                            <Button
-                                fullWidth
-                                size="md"
-                                onClick={handleClaim}
-                                className="group mb-4 border border-white/20 bg-[#f4cf80] text-xs md:text-sm lg:text-base font-extrabold text-white hover:text-primary shadow-2xl shadow-black/25 hover:bg-white"
-                                animate={{ scale: [1, 1.02, 1] }}
-                                transition={{
-                                    duration: 2,
-                                    repeat: Infinity,
-                                    ease: "easeInOut",
-                                }}
-                            >
-                                Get Your Personalized Package{" "}
-                                <ArrowRight className="ml-2 h-5 w-5 transition-transform group-hover:translate-x-1" />
-                            </Button>
+                                    <div className="mb-5 text-3xl font-extrabold text-[#f4cf80] sm:text-4xl">
+                                        ₦{result.pack.price.toLocaleString()}
+                                    </div>
 
-                            {/* Secondary Action: Ingredients */}
-                            <a
-                                href="/menoset#formula"
-                                className="block w-full"
-                            >
-                                <Button
-                                    variant="outline"
-                                    fullWidth
-                                    size="md"
-                                    className="border-white/30 text-white hover:bg-white hover:text-primary text-xs md:text-sm lg:text-base"
-                                >
-                                    Learn More About the Botanical Formula
-                                </Button>
-                            </a>
+                                    <p className="mb-6 border-l-2 border-[#f4cf80] pl-4 text-sm leading-relaxed text-white/85">
+                                        {result.pack.description}
+                                        {savingsLabel && (
+                                            <span className="mt-1 block font-bold text-[#f4cf80]">
+                                                {savingsLabel} with this bundle
+                                            </span>
+                                        )}
+                                    </p>
 
-                            {/* Option to start with 1 pack if recommended a larger pack */}
-                            {result.pack.id !== "menoset-starter" && (
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        addToCart("menoset-starter");
-                                        navigate("/summary");
-                                    }}
-                                    className="mt-4 w-full text-center text-xs font-semibold text-white/75 underline underline-offset-4 hover:text-white"
-                                >
-                                    Prefer to start smaller? Choose Starter Pack (1
-                                    Month · ₦15,000)
-                                </button>
-                            )}
+                                    {/* Usage Note */}
+                                    {result.pack.usageNote && (
+                                        <div className="mb-6 flex items-center gap-2.5 rounded-xl bg-white/10 p-3.5 text-xs font-bold leading-tight text-[#f4cf80]">
+                                            <Clock className="h-4 w-4 shrink-0" />
+                                            <span>{result.pack.usageNote}</span>
+                                        </div>
+                                    )}
 
-                            {result.pack.savingsText && (
-                                <p className="mt-4 text-center text-xs text-[#f4cf80]">
-                                    {result.pack.savingsText} with this protocol
-                                </p>
+                                    {/* Trust & Botanical specs list */}
+                                    <ul className="mb-8 space-y-3 text-sm text-white/90">
+                                        <li className="flex items-center gap-2.5">
+                                            <Shield className="h-4 w-4 text-[#f4cf80]" />
+                                            <span>
+                                                {result.pack.containers} Pack
+                                                {result.pack.containers > 1 ? "s" : ""}{" "}
+                                                · Sealed Botanical Protection
+                                            </span>
+                                        </li>
+                                        <li className="flex items-center gap-2.5">
+                                            <CheckCircle2 className="h-4 w-4 text-[#f4cf80]" />
+                                            <span>
+                                                NAFDAC Registered Herbal Formula (
+                                                {MENOSET_NAFDAC_REG_NO})
+                                            </span>
+                                        </li>
+                                        <li className="flex items-center gap-2.5">
+                                            <Leaf className="h-4 w-4 text-[#f4cf80]" />
+                                            <span>
+                                                Black Cohosh, Dong Quai, Vitex & Blue
+                                                Cohosh
+                                            </span>
+                                        </li>
+                                        <li className="flex items-center gap-2.5">
+                                            <CheckCircle2 className="h-4 w-4 text-[#f4cf80]" />
+                                            <span>
+                                                {result.pack.deliveryText ||
+                                                    "Nationwide delivery available"}
+                                            </span>
+                                        </li>
+                                    </ul>
+
+                                    {/* Primary Action Button */}
+                                    <Button
+                                        fullWidth
+                                        size="md"
+                                        disabled={loading}
+                                        onClick={handleClaim}
+                                        className="group mb-4 border border-white/20 bg-[#f4cf80] text-xs md:text-sm lg:text-base font-extrabold text-white hover:text-primary shadow-2xl shadow-black/25 hover:bg-white"
+                                        animate={{ scale: [1, 1.02, 1] }}
+                                        transition={{
+                                            duration: 2,
+                                            repeat: Infinity,
+                                            ease: "easeInOut",
+                                        }}
+                                    >
+                                        {loading ? (
+                                            "Loading latest prices…"
+                                        ) : (
+                                            <>
+                                                Get Your Personalized Package{" "}
+                                                <ArrowRight className="ml-2 h-5 w-5 transition-transform group-hover:translate-x-1" />
+                                            </>
+                                        )}
+                                    </Button>
+
+                                    {/* Secondary Action: Ingredients */}
+                                    <a
+                                        href="/menoset#formula"
+                                        className="block w-full"
+                                    >
+                                        <Button
+                                            variant="outline"
+                                            fullWidth
+                                            size="md"
+                                            className="border-white/30 text-white hover:bg-white hover:text-primary text-xs md:text-sm lg:text-base"
+                                        >
+                                            Learn More About the Botanical Formula
+                                        </Button>
+                                    </a>
+
+                                    {/* Option to start smaller if recommended a larger pack */}
+                                    {starterPack && result.pack.id !== starterPack.id && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                addToCart(starterPack.id);
+                                                navigate("/summary");
+                                            }}
+                                            className="mt-4 w-full text-center text-xs font-semibold text-white/75 underline underline-offset-4 hover:text-white"
+                                        >
+                                            Prefer to start smaller? Choose{" "}
+                                            {starterPack.name} (₦
+                                            {starterPack.price.toLocaleString("en-NG")})
+                                        </button>
+                                    )}
+
+                                    {savingsLabel && (
+                                        <p className="mt-4 text-center text-xs text-[#f4cf80]">
+                                            {savingsLabel} with this protocol
+                                        </p>
+                                    )}
+                                </>
                             )}
                         </div>
                     </motion.div>

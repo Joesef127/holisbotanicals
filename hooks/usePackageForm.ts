@@ -51,8 +51,22 @@ export function usePackageForm({ pkg, defaultProductId = 'prostanone', onSaved, 
   const [error,    setError]    = useState('');
 
   const set = (field: keyof PackageForm) =>
-    (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-      setForm((f) => ({ ...f, [field]: e.target.value }));
+    (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      const value = e.target.value;
+      setForm((f) => {
+        const next = { ...f, [field]: value };
+        if (field === 'price' || field === 'originalPrice') {
+          const priceNum = parseInt(next.price, 10);
+          const origNum = parseInt(next.originalPrice, 10);
+          if (!Number.isNaN(priceNum) && !Number.isNaN(origNum) && origNum > priceNum) {
+            next.savingsText = (origNum - priceNum).toLocaleString('en-NG');
+          } else {
+            next.savingsText = '';
+          }
+        }
+        return next;
+      });
+    };
 
   const save = async () => {
     setError('');

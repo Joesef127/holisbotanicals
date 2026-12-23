@@ -5,11 +5,12 @@ import { useAuth } from '../../context/AuthContext';
 import { useModal } from '../../context/ModalContext';
 import { Testimonial } from '../../types';
 import { API_BASE } from '../../lib/constants';
+import Skeleton from '../skeleton-loaders/Skeleton';
 import TestimonialEditModal from '../prostanone/TestimonialEditModal';
 import Button from '../Button';
 
 const HomeTestimonialsSection: React.FC = () => {
-  const { testimonials, refetch } = useTestimonials();
+  const { testimonials, loading, error, refetch } = useTestimonials();
   const { isAdmin, token } = useAuth();
   const { showConfirm } = useModal();
   const [openMenuId, setOpenMenuId] = useState<number | null>(null);
@@ -70,6 +71,29 @@ const HomeTestimonialsSection: React.FC = () => {
         )}
       </div>
 
+      {loading && testimonials.length === 0 ? (
+        <div className="flex overflow-x-auto pb-8 gap-6 px-4 no-scrollbar">
+          {Array.from({ length: 3 }).map((_, idx) => (
+            <div key={idx} className="shrink-0 w-80 md:w-96 bg-white/10 backdrop-blur-sm p-8 rounded-2xl border border-white/20 space-y-4">
+              <Skeleton className="h-4 w-24 bg-white/20" />
+              <Skeleton className="h-4 w-full bg-white/20" />
+              <Skeleton className="h-4 w-5/6 bg-white/20" />
+              <Skeleton className="h-4 w-32 bg-white/20 mt-4" />
+            </div>
+          ))}
+        </div>
+      ) : !loading && error && testimonials.length === 0 ? (
+        <div className="text-center py-8 text-sm text-white/80">
+          <p className="mb-3">Couldn&apos;t load reviews right now.</p>
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="text-accent font-semibold underline hover:text-white"
+          >
+            Retry
+          </button>
+        </div>
+      ) : (
       <div className="flex overflow-x-auto pb-8 gap-6 px-4 no-scrollbar snap-x">
         {testimonials.map((t) => (
           <div key={t.id} className="relative shrink-0 w-80 md:w-96 bg-white/10 backdrop-blur-sm p-8 rounded-2xl border border-white/20 snap-center">
@@ -114,6 +138,7 @@ const HomeTestimonialsSection: React.FC = () => {
           </div>
         ))}
       </div>
+      )}
 
       {modalOpen && (
         <TestimonialEditModal

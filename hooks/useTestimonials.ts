@@ -1,31 +1,52 @@
-import { useEffect, useState } from 'react';
-import { TESTIMONIALS as FALLBACK, MENOSET_TESTIMONIALS, API_BASE } from '../lib/constants';
-import { Testimonial } from '../types';
+import { useCallback, useEffect, useState } from 'react';
+import { API_BASE } from '../lib/constants';
+import type { Testimonial } from '../types';
 
 interface UseTestimonialsResult {
   testimonials: Testimonial[];
   loading: boolean;
-  refetch: () => void;
+  error: string | null;
+  refetch: () => Promise<void>;
 }
 
-export function useTestimonials(productId: 'prostanone' | 'menoset' = 'prostanone'): UseTestimonialsResult {
-  const fallback = productId === 'menoset' ? MENOSET_TESTIMONIALS : FALLBACK;
-  const [testimonials, setTestimonials] = useState<Testimonial[]>(fallback);
+export function useTestimonials(
+  productId: 'prostanone' | 'menoset' = 'prostanone',
+): UseTestimonialsResult {
+  const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
   const [loading, setLoading] = useState(true);
-  const [tick, setTick] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadTestimonials = useCallback(
+    async (bustCache = false) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const url = `${API_BASE}/api/testimonials?productId=${productId}${bustCache ? `&_t=${Date.now()}` : ''}`;
+        const res = await fetch(url, bustCache ? { cache: 'no-store' } : undefined);
+        if (!res.ok) {
+          throw new Error(`Failed to load testimonials (${res.status})`);
+        }
+        const rows: unknown = await res.json();
+        if (!Array.isArray(rows)) {
+          throw new Error('Invalid response while loading testimonials');
+        }
+        setTestimonials(rows as Testimonial[]);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Could not load reviews');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [productId],
+  );
 
   useEffect(() => {
-    setLoading(true);
-    fetch(`${API_BASE}/api/testimonials?productId=${productId}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((rows: Testimonial[] | null) => {
-        if (rows && rows.length > 0) setTestimonials(rows);
-      })
-      .catch(() => {/* keep fallback */})
-      .finally(() => setLoading(false));
-  }, [productId, tick]);
+    void loadTestimonials(false);
+  }, [loadTestimonials]);
 
-  const refetch = () => setTick((t) => t + 1);
+  const refetch = useCallback(async () => {
+    await loadTestimonials(true);
+  }, [loadTestimonials]);
 
-  return { testimonials, loading, refetch };
+  return { testimonials, loading, error, refetch };
 }

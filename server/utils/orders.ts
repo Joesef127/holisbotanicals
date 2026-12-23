@@ -21,6 +21,7 @@ export interface OrderInput {
   notes?: unknown;
   paymentMethod?: unknown;
   source?: unknown;
+  expectedTotal?: unknown;
 }
 
 export type PaymentMethodKey = 'cod' | 'payaza' | 'korapay';
@@ -76,9 +77,34 @@ export function validateOrderInput(
     items.push({ packageId: r.packageId, quantity: r.quantity as number });
   }
 
+  let expectedTotal: number | undefined;
+  if (body.expectedTotal !== undefined && body.expectedTotal !== null) {
+    if (
+      typeof body.expectedTotal !== 'number' ||
+      !Number.isFinite(body.expectedTotal) ||
+      !Number.isInteger(body.expectedTotal) ||
+      body.expectedTotal < 0
+    ) {
+      return { ok: false, error: 'Invalid expectedTotal' };
+    }
+    expectedTotal = body.expectedTotal;
+  }
+
   return {
     ok: true,
-    value: { name, email, phone, altPhone, address, city, state, notes: str(body.notes).slice(0, 1000), paymentMethod: method, items },
+    value: {
+      name,
+      email,
+      phone,
+      altPhone,
+      address,
+      city,
+      state,
+      notes: str(body.notes).slice(0, 1000),
+      paymentMethod: method,
+      items,
+      ...(expectedTotal !== undefined ? { expectedTotal } : {}),
+    },
   };
 }
 
@@ -93,6 +119,7 @@ export interface ValidOrder {
   notes: string;
   paymentMethod: PaymentMethodKey;
   items: OrderItemInput[];
+  expectedTotal?: number;
 }
 
 /** Compute authoritative pricing from DB package rows. */

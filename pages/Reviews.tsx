@@ -75,7 +75,7 @@ const Reviews: React.FC = () => {
     type: "website",
   });
 
-  const { testimonials, loading, refetch } = useTestimonials();
+  const { testimonials, loading, error, refetch } = useTestimonials();
   const { isAdmin } = useAuth();
   const { showConfirm } = useModal();
   const [editing, setEditing] = useState<Testimonial | null>(null);
@@ -84,7 +84,7 @@ const Reviews: React.FC = () => {
   const openEdit = (t: Testimonial) => { setEditing(t); setModalOpen(true); };
   const openAdd = () => { setEditing(null); setModalOpen(true); };
 
-  if (loading) return <ReviewsSkeleton />;
+  if (loading && testimonials.length === 0) return <ReviewsSkeleton />;
 
   const handleDelete = async (id: number) => {
     const confirmed = await showConfirm({
@@ -127,6 +127,20 @@ const Reviews: React.FC = () => {
           </div>
         )}
 
+        {!loading && error && testimonials.length === 0 ? (
+          <div className="max-w-md mx-auto text-center bg-white border border-red-200 rounded-2xl p-8 shadow-sm">
+            <p className="text-sm text-gray-700 mb-4">
+              Couldn&apos;t load customer reviews right now. Please try again.
+            </p>
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-primary text-white text-sm font-semibold hover:bg-primary/90 transition-colors"
+            >
+              Retry
+            </button>
+          </div>
+        ) : (
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
           {testimonials.map((t) => (
             <div
@@ -160,6 +174,7 @@ const Reviews: React.FC = () => {
             </div>
           ))}
         </div>
+        )}
       </section>
 
       {modalOpen && (

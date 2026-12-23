@@ -36,6 +36,21 @@ data.post('/orders', publicFormLimit, async (c) => {
   const priced = await priceOrder(v.items, v.state, v.address, v.city);
   if ('error' in priced) return c.json({ error: priced.error }, 400);
 
+  if (v.expectedTotal !== undefined && v.expectedTotal !== priced.totalAmount) {
+    return c.json(
+      {
+        error: 'Prices have been updated since you loaded the page. Please review the latest total and try again.',
+        code: 'PRICE_CHANGED',
+        expectedTotal: v.expectedTotal,
+        subtotal: priced.subtotal,
+        deliveryFee: priced.deliveryFee,
+        totalAmount: priced.totalAmount,
+        items: priced.items,
+      },
+      409,
+    );
+  }
+
   const isCod = v.paymentMethod === 'cod';
   const orderId = generateOrderId(typeof body.source === 'string' && body.source === 'cta' ? 'CTA-' : '');
   const paymentReference = generatePaymentReference();

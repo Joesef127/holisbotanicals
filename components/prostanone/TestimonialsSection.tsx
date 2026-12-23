@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useModal } from '../../context/ModalContext';
 import { Testimonial } from '../../types';
 import { API_BASE } from '../../lib/constants';
+import Skeleton from '../skeleton-loaders/Skeleton';
 import TestimonialEditModal from './TestimonialEditModal';
 
 /* ── Per-card admin menu ── */
@@ -59,7 +60,7 @@ const TestimonialMenu: React.FC<{
 
 /* ── Main Section ── */
 const TestimonialsSection: React.FC = () => {
-  const { testimonials, refetch } = useTestimonials();
+  const { testimonials, loading, error, refetch } = useTestimonials();
   const { isAdmin, token } = useAuth();
   const { showConfirm, showAlert } = useModal();
   const [editing, setEditing] = useState<Testimonial | null>(null);
@@ -128,6 +129,32 @@ const TestimonialsSection: React.FC = () => {
         </div>
 
         {/* Masonry-style using CSS columns */}
+        {loading && testimonials.length === 0 ? (
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {Array.from({ length: 3 }).map((_, idx) => (
+              <div key={idx} className="bg-background rounded-2xl border border-gray-100 p-6 shadow-sm space-y-4">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-5/6" />
+                <div className="flex items-center gap-3 pt-4 border-t border-gray-100">
+                  <Skeleton className="w-9 h-9 rounded-full" />
+                  <Skeleton className="h-4 w-28" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : !loading && error && testimonials.length === 0 ? (
+          <div className="text-center py-8 text-sm text-text-muted">
+            <p className="mb-3">Couldn&apos;t load customer reviews right now.</p>
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              className="text-primary font-semibold underline hover:text-primary/80"
+            >
+              Retry
+            </button>
+          </div>
+        ) : (
         <div className="columns-1 sm:columns-2 lg:columns-3 gap-5 space-y-5">
           {testimonials.map((t, i) => (
             <FadeIn key={t.id} delay={(i % 3) * 0.09} className="break-inside-avoid">
@@ -157,6 +184,7 @@ const TestimonialsSection: React.FC = () => {
             </FadeIn>
           ))}
         </div>
+        )}
       </div>
 
       {modalOpen && (

@@ -288,5 +288,55 @@ describe('Package Routes Validation and Logic', () => {
       expect(res.status).toBe(400);
       expect((await res.json()).error).toBe('Description must be a string');
     });
+
+    it('should reject negative, non-numeric, or non-integer price in PUT with 400', async () => {
+      for (const badPrice of [-100, '15000', 12.5]) {
+        const res = await prostanonePackagesRoute.request('/test-id', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ price: badPrice }),
+        });
+        expect(res.status).toBe(400);
+        expect((await res.json()).error).toBe('Price must be a non-negative integer');
+      }
+    });
+
+    it('should reject invalid originalPrice and containers < 1 in PUT with 400', async () => {
+      const badOrig = await menosetPackagesRoute.request('/test-id', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ originalPrice: -50 }),
+      });
+      expect(badOrig.status).toBe(400);
+      expect((await badOrig.json()).error).toBe('Original price must be a non-negative integer');
+
+      const badContainers = await packagesRoute.request('/test-id', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ containers: 0 }),
+      });
+      expect(badContainers.status).toBe(400);
+      expect((await badContainers.json()).error).toBe('Containers must be a positive integer');
+    });
+  });
+
+  describe('GET Cache-Control headers', () => {
+    it('sets CDN caching headers by default and no-store when _t is present', async () => {
+      mockSelect
+        .mockReturnValueOnce({
+          from: () => ({ orderBy: () => Promise.resolve([]) }),
+        })
+        .mockReturnValueOnce({
+          from: () => ({ orderBy: () => Promise.resolve([]) }),
+        });
+
+      const cachedRes = await prostanonePackagesRoute.request('/');
+      expect(cachedRes.status).toBe(200);
+      expect(cachedRes.headers.get('Cache-Control')).toContain('s-maxage=30');
+
+      const bypassRes = await prostanonePackagesRoute.request('/?_t=12345');
+      expect(bypassRes.status).toBe(200);
+      expect(bypassRes.headers.get('Cache-Control')).toBe('no-store');
+    });
   });
 });

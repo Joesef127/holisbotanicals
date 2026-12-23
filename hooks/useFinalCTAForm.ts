@@ -1,8 +1,8 @@
-﻿import { useState, useMemo } from 'react';
+﻿import { useState, useMemo, useEffect } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { PACKAGES, API_BASE } from '../lib/constants.ts';
-import { ProductPackage } from '../types';
+import { API_BASE } from '../lib/constants.ts';
+import type { ProductPackage } from '../types';
 import { calcDeliveryFee } from '../utils/delivery';
 import { useApp } from '../context/AppContext';
 import { useModal } from '../context/ModalContext';
@@ -25,38 +25,68 @@ export interface FormState {
   address: string;
 }
 
-const defaultPackageId = PACKAGES.find(p => p.badge === 'RECOMMENDED')?.id ?? PACKAGES[0].id;
-
 export const INITIAL_FORM: FormState = {
   firstName: '',
   lastName: '',
   phone: '',
   altPhone: '',
   email: '',
-  packageId: defaultPackageId,
+  packageId: '',
   state: 'Lagos',
   address: '',
 };
 
+export interface UseFinalCTAFormOptions {
+  packagesLoading?: boolean;
+  onRefetchPackages?: () => Promise<void> | void;
+}
+
 const INPUT_BASE =
   'w-full px-4 py-3 rounded-xl border text-sm focus:outline-none focus:ring-2 transition-colors';
 
-export function useFinalCTAForm(packages?: ProductPackage[]) {
+function pickDefaultPackage(packages: ProductPackage[]): ProductPackage | null {
+  if (packages.length === 0) return null;
+  return packages.find(p => p.badge === 'RECOMMENDED') ?? packages[0];
+}
+
+export function useFinalCTAForm(
+  packages: ProductPackage[] = [],
+  options?: UseFinalCTAFormOptions,
+) {
   const navigate = useNavigate();
   const { paymentMethod, setPaymentMethod, gatewayChoice, setGatewayChoice } = useApp();
   const { showAlert } = useModal();
-  const [form, setForm] = useState<FormState>(INITIAL_FORM);
+  const [form, setForm] = useState<FormState>(() => ({
+    ...INITIAL_FORM,
+    packageId: pickDefaultPackage(packages)?.id ?? '',
+  }));
   const [loading, setLoading] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof FormState, string>>>({});
 
-  const packageList = packages && packages.length > 0 ? packages : PACKAGES;
-  const selectedPkg = packageList.find(p => p.id === form.packageId) ?? packageList[0];
+  // Keep selected packageId in sync when live packages load or when a package is deleted/renamed
+  useEffect(() => {
+    if (packages.length === 0) return;
+    if (!packages.some(p => p.id === form.packageId)) {
+      const next = pickDefaultPackage(packages);
+      if (next) {
+        setForm(prev => ({ ...prev, packageId: next.id }));
+      }
+    }
+  }, [packages, form.packageId]);
+
+  const selectedPkg = useMemo<ProductPackage | null>(
+    () => packages.find(p => p.id === form.packageId) ?? packages[0] ?? null,
+    [packages, form.packageId],
+  );
 
   const deliveryFee = useMemo(
-    () => calcDeliveryFee(form.state, form.address, selectedPkg.containers),
-    [form.state, form.address, selectedPkg.containers],
+    () =>
+      selectedPkg
+        ? calcDeliveryFee(form.state, form.address, selectedPkg.containers)
+        : 0,
+    [form.state, form.address, selectedPkg],
   );
-  const total = selectedPkg.price + deliveryFee;
+  const total = selectedPkg ? selectedPkg.price + deliveryFee : 0;
 
   const inputClass = (field: keyof FormState) =>
     fieldErrors[field]
@@ -100,6 +130,13 @@ export function useFinalCTAForm(packages?: ProductPackage[]) {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!selectedPkg || options?.packagesLoading) {
+      showAlert({
+        title: 'Prices loading',
+        message: 'Please wait for the latest package prices to finish loading before placing your order.',
+      });
+      return;
+    }
     if (!validate() || loading) return;
     setLoading(true);
 
@@ -108,13 +145,15 @@ export function useFinalCTAForm(packages?: ProductPackage[]) {
       paymentMethod === 'online' ? (gatewayChoice === 'payaza' ? 'payaza' : 'korapay') : 'cod';
 
     try {
-      // Create the order once, server-side. The server computes the authoritative total.
+      // Create the order once, server-side. The server computes the authoritative total
+      // and rejects with 409 PRICE_CHANGED if expectedTotal no longer matches live DB prices.
       const res = await fetch(`${API_BASE}/api/orders`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           source: 'cta',
           items: [{ packageId: selectedPkg.id, quantity: 1 }],
+          expectedTotal: total,
           name: fullName,
           email: form.email.trim().toLowerCase(),
           phone: form.phone.trim(),
@@ -127,6 +166,15 @@ export function useFinalCTAForm(packages?: ProductPackage[]) {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
+        if (res.status === 409 && err?.code === 'PRICE_CHANGED') {
+          await options?.onRefetchPackages?.();
+          showAlert({
+            title: 'Price Updated',
+            message: `Prices were just updated (new total: ₦${Number(err.totalAmount).toLocaleString('en-NG')}). Please review the updated total and submit again.`,
+          });
+          setLoading(false);
+          return;
+        }
         throw new Error(err?.error ?? `Order failed (${res.status})`);
       }
       const order = (await res.json()) as { orderId: string; paymentReference: string; totalAmount: number };

@@ -7,8 +7,10 @@ import { useAuth } from '../../context/AuthContext';
 import { useModal } from '../../context/ModalContext';
 import { usePackages } from '../../hooks/usePackages';
 import { API_BASE } from '../../lib/constants';
+import { getSavingsLabel } from '../../lib/data';
 import { ProductPackage } from '../../types';
 import FadeIn from '../ui/FadeIn';
+import Skeleton from '../skeleton-loaders/Skeleton';
 import { SectionHeader } from '../prostanone/shared';
 import PackageEditModal from '../prostanone/PackageEditModal';
 
@@ -17,7 +19,7 @@ export const MenosetPricingSection: React.FC = () => {
   const navigate = useNavigate();
   const { isAdmin, token } = useAuth();
   const { showConfirm, showAlert } = useModal();
-  const { packages, refetch } = usePackages('menoset');
+  const { packages, loading, error, refetch } = usePackages('menoset');
   const [editingPkg, setEditingPkg] = useState<ProductPackage | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -31,11 +33,7 @@ export const MenosetPricingSection: React.FC = () => {
 
   const handleSelectPackage = (packageId: string) => {
     addToCart(packageId, 1);
-    showAlert({
-      title: 'Package Added',
-      message: 'Package added to cart successfully.',
-    });
-
+    navigate('/summary');
   };
 
   const openEdit = (pkg: ProductPackage) => {
@@ -112,12 +110,57 @@ export const MenosetPricingSection: React.FC = () => {
         )}
 
         {/* Pricing Layout: Horizontal Scroll on Mobile, Grid on Tablet/Desktop */}
+        {loading && packages.length === 0 ? (
+          <div className="flex overflow-x-auto lg:overflow-visible pb-6 pt-4 -mx-4 px-4 sm:mx-0 sm:px-0 sm:pb-0 sm:pt-0 sm:grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-stretch">
+            {Array.from({ length: 4 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="flex flex-col justify-between rounded-3xl p-7 border border-gray-100 bg-white shadow-sm w-[82vw] max-w-[320px] shrink-0 sm:w-auto sm:max-w-none sm:shrink"
+              >
+                <div>
+                  <Skeleton className="h-6 w-2/3 mb-2" />
+                  <Skeleton className="h-3 w-1/2 mb-6" />
+                  <div className="flex items-center gap-2 pb-5 border-b border-gray-100">
+                    <Skeleton className="h-9 w-28" />
+                    <span className="text-xs text-text-muted animate-pulse">Loading price…</span>
+                  </div>
+                  <div className="mt-5 space-y-2.5">
+                    <Skeleton className="h-3.5 w-full" />
+                    <Skeleton className="h-3.5 w-5/6" />
+                    <Skeleton className="h-3.5 w-4/5" />
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled
+                  className="mt-8 w-full flex items-center justify-center rounded-full py-3.5 px-5 text-sm font-bold bg-secondary/40 text-white cursor-not-allowed"
+                >
+                  Loading price…
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : !loading && error && packages.length === 0 ? (
+          <div className="max-w-md mx-auto text-center bg-white border border-red-200 rounded-2xl p-8 shadow-sm">
+            <p className="text-sm text-gray-700 mb-4">
+              Couldn&apos;t load the latest Menoset package prices right now. Please try again.
+            </p>
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              className="inline-flex items-center justify-center rounded-full bg-primary text-white text-sm font-semibold px-6 py-2.5 hover:bg-primary/90 transition-colors"
+            >
+              Retry Loading Prices
+            </button>
+          </div>
+        ) : (
         <div className="flex overflow-x-auto lg:overflow-visible pb-6 pt-4 -mx-4 px-4 sm:mx-0 sm:px-0 sm:pb-0 sm:pt-0 sm:grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-stretch snap-x snap-mandatory no-scrollbar">
           {packages.map((pkg, index) => {
             const isMostPopular = pkg.badge === 'MOST POPULAR';
             const isBestValue = pkg.badge === 'BEST VALUE';
             const daysCount = pkg.containers * 30;
             const tabletCount = pkg.containers * 60;
+            const savingsLabel = getSavingsLabel(pkg);
 
             return (
               <motion.div
@@ -215,9 +258,9 @@ export const MenosetPricingSection: React.FC = () => {
                     </div>
 
                     <div className="mt-2 flex items-center justify-between">
-                      {pkg.savingsText && pkg.originalPrice && pkg.originalPrice > pkg.price ? (
+                      {savingsLabel ? (
                         <span className="inline-block rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-bold text-emerald-700">
-                          Save ₦{pkg.savingsText}
+                          {savingsLabel}
                         </span>
                       ) : (
                         <span className="text-xs text-text-muted">Standard Rate</span>
@@ -260,22 +303,24 @@ export const MenosetPricingSection: React.FC = () => {
                 <div className="mt-8">
                   <button
                     type="button"
+                    disabled={loading}
                     onClick={() => handleSelectPackage(pkg.id)}
-                    className={`group w-full flex items-center justify-center gap-2 rounded-full py-3.5 px-5 text-sm font-bold transition-all shadow-md active:scale-[0.98] ${isMostPopular
+                    className={`group w-full flex items-center justify-center gap-2 rounded-full py-3.5 px-5 text-sm font-bold transition-all shadow-md active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed ${isMostPopular
                       ? 'bg-gradient-to-r from-secondary to-primary text-white hover:bg-primary'
                       : isBestValue
                         ? 'bg-gradient-to-r from-secondary to-accent text-white hover:bg-primary'
                         : 'bg-secondary text-white hover:bg-primary'
                       }`}
                   >
-                    <span>Select This Pack</span>
-                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                    <span>{loading ? 'Updating price…' : 'Select This Pack'}</span>
+                    {!loading && <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />}
                   </button>
                 </div>
               </motion.div>
             );
           })}
         </div>
+        )}
 
         {/* Supporting Copy from document */}
         <div className="mt-12 text-center max-w-3xl mx-auto">

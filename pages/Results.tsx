@@ -2,11 +2,28 @@ import React, { useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate, Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
-import { PACKAGES } from '../lib/constants.ts';
+import { usePackages } from '../hooks/usePackages';
+import { getSavingsLabel } from '../lib/data';
 import { useSeoMeta } from '../hooks/useSeoMeta';
 import Button from '../components/Button';
+import Skeleton from '../components/skeleton-loaders/Skeleton';
 import { CheckCircle, AlertTriangle, Shield, Clock, ArrowRight, Activity } from 'lucide-react';
-import { QuizSeverity } from '../types';
+import { QuizSeverity, type ProductPackage } from '../types';
+
+function resolveRecommendedPackage(
+  packages: ProductPackage[],
+  preferredId: string,
+  targetContainers: number,
+): ProductPackage | null {
+  if (packages.length === 0) return null;
+  const exact = packages.find(p => p.id === preferredId);
+  if (exact) return exact;
+  return packages.reduce((closest, p) =>
+    Math.abs(p.containers - targetContainers) < Math.abs(closest.containers - targetContainers)
+      ? p
+      : closest,
+  );
+}
 
 const Results: React.FC = () => {
   // SEO configuration for results page
@@ -24,6 +41,7 @@ const Results: React.FC = () => {
   });
 
   const { quizResult, addToCart } = useApp();
+  const { packages, loading, error, refetch } = usePackages('prostanone');
   const navigate = useNavigate();
 
   // Redirect if no result
@@ -35,12 +53,21 @@ const Results: React.FC = () => {
 
   // Logic for recommendation
   let recommendedPackageId = 'starter'; // MILD
-  if (quizResult.severity === QuizSeverity.MODERATE) recommendedPackageId = 'most-valuable';
-  if (quizResult.severity === QuizSeverity.SEVERE) recommendedPackageId = 'loyalty';
+  let targetContainers = 1;
+  if (quizResult.severity === QuizSeverity.MODERATE) {
+    recommendedPackageId = 'most-valuable';
+    targetContainers = 3;
+  }
+  if (quizResult.severity === QuizSeverity.SEVERE) {
+    recommendedPackageId = 'loyalty';
+    targetContainers = 9;
+  }
 
-  const recommendedPackage = PACKAGES.find(p => p.id === recommendedPackageId)!;
+  const recommendedPackage = resolveRecommendedPackage(packages, recommendedPackageId, targetContainers);
+  const savingsLabel = recommendedPackage ? getSavingsLabel(recommendedPackage) : null;
 
   const handleClaim = () => {
+    if (!recommendedPackage) return;
     addToCart(recommendedPackage.id);
     navigate('/summary');
   };
@@ -170,63 +197,91 @@ const Results: React.FC = () => {
 
             <div className="relative z-10">
               <span className="uppercase tracking-widest text-xs font-bold text-accent mb-2 block">Recommended Protocol</span>
-              <h3 className="text-2xl font-bold mb-4">{recommendedPackage.name}</h3>
-              {recommendedPackage.originalPrice && (
-                <div className="text-lg text-white/70 line-through mb-1">
-                  Was ₦{recommendedPackage.originalPrice.toLocaleString()}
+              {loading && !recommendedPackage ? (
+                <div className="space-y-4">
+                  <Skeleton className="h-8 w-2/3 bg-white/20" />
+                  <Skeleton className="h-10 w-1/2 bg-white/20" />
+                  <p className="text-xs text-white/70 animate-pulse">Loading latest prices…</p>
+                  <Skeleton className="h-16 w-full bg-white/15" />
+                  <Skeleton className="h-12 w-full rounded-xl bg-white/20" />
                 </div>
-              )}
-              <div className="text-4xl font-bold text-white mb-6">Now ₦{recommendedPackage.price.toLocaleString()}</div>
-
-              <p className="text-white/80 mb-6 border-l-2 border-accent pl-4">
-                {recommendedPackage.description}
-                {recommendedPackage.subtitle && <><br /><em>{recommendedPackage.subtitle}</em></>}
-              </p>
-
-              {recommendedPackage.usageNote && (
-                <div className="mb-6 flex items-center gap-2 p-3 rounded-xl bg-white/10 text-accent text-xs font-bold leading-tight">
-                  <Clock className="w-4 h-4 shrink-0" />
-                  <span>{recommendedPackage.usageNote}</span>
+              ) : !recommendedPackage ? (
+                <div className="space-y-4 py-4">
+                  <p className="text-white/85 text-sm">
+                    {error
+                      ? "We couldn't load the latest package prices right now."
+                      : 'No packages are currently available.'}
+                  </p>
+                  <Button
+                    variant="outline"
+                    onClick={() => void refetch()}
+                    className="border-white/40 text-white hover:bg-white hover:text-primary"
+                  >
+                    Retry Loading Prices
+                  </Button>
                 </div>
-              )}
+              ) : (
+                <>
+                  <h3 className="text-2xl font-bold mb-4">{recommendedPackage.name}</h3>
+                  {recommendedPackage.originalPrice && recommendedPackage.originalPrice > recommendedPackage.price && (
+                    <div className="text-lg text-white/70 line-through mb-1">
+                      Was ₦{recommendedPackage.originalPrice.toLocaleString()}
+                    </div>
+                  )}
+                  <div className="text-4xl font-bold text-white mb-6">Now ₦{recommendedPackage.price.toLocaleString()}</div>
 
-              <ul className="space-y-3 mb-8 text-sm text-white/90">
-                <li className="flex gap-2 items-center"><Shield className="w-4 h-4 text-accent" /> {recommendedPackage.containers} Containers</li>
-                <li className="flex gap-2 items-center"><CheckCircle className="w-4 h-4 text-accent" /> NAFDAC Certified</li>
-                {recommendedPackage.deliveryText && (
-                  <li className="flex gap-2 items-center"><CheckCircle className="w-4 h-4 text-accent" /> {recommendedPackage.deliveryText}</li>
-                )}
-              </ul>
+                  <p className="text-white/80 mb-6 border-l-2 border-accent pl-4">
+                    {recommendedPackage.description}
+                    {recommendedPackage.subtitle && <><br /><em>{recommendedPackage.subtitle}</em></>}
+                  </p>
 
-              <Button
-                fullWidth
-                size="md"
-                onClick={handleClaim}
-                className="text-primary hover:bg-gray-50 font-extrabold text-lg group mb-4 shadow-2xl shadow-black/20 border border-white"
-                animate={{ scale: [1, 1.03, 1] }}
-                transition={{
-                  duration: 2,
-                  repeat: Infinity,
-                  ease: "easeInOut"
-                }}
-              >
-                Get Your Personalized Package <ArrowRight className="ml-2 w-5 h-5 transition-transform group-hover:translate-x-1" />
-              </Button>
+                  {recommendedPackage.usageNote && (
+                    <div className="mb-6 flex items-center gap-2 p-3 rounded-xl bg-white/10 text-accent text-xs font-bold leading-tight">
+                      <Clock className="w-4 h-4 shrink-0" />
+                      <span>{recommendedPackage.usageNote}</span>
+                    </div>
+                  )}
 
-              <Link to="/science" target="_blank" rel="noopener noreferrer" className="block w-full">
-                <Button
-                  variant="outline"
-                  fullWidth
-                  className="border-white/30 text-white hover:bg-white hover:text-primary"
-                >
-                  Learn More About the Science
-                </Button>
-              </Link>
+                  <ul className="space-y-3 mb-8 text-sm text-white/90">
+                    <li className="flex gap-2 items-center"><Shield className="w-4 h-4 text-accent" /> {recommendedPackage.containers} Containers</li>
+                    <li className="flex gap-2 items-center"><CheckCircle className="w-4 h-4 text-accent" /> NAFDAC Certified</li>
+                    {recommendedPackage.deliveryText && (
+                      <li className="flex gap-2 items-center"><CheckCircle className="w-4 h-4 text-accent" /> {recommendedPackage.deliveryText}</li>
+                    )}
+                  </ul>
 
-              {recommendedPackage.savingsText && (
-                <p className="text-center text-xs mt-4 text-accent">
-                  {recommendedPackage.savingsText} with this package
-                </p>
+                  <Button
+                    fullWidth
+                    size="md"
+                    disabled={loading}
+                    onClick={handleClaim}
+                    className="text-primary hover:bg-gray-50 font-extrabold text-lg group mb-4 shadow-2xl shadow-black/20 border border-white"
+                    animate={{ scale: [1, 1.03, 1] }}
+                    transition={{
+                      duration: 2,
+                      repeat: Infinity,
+                      ease: "easeInOut"
+                    }}
+                  >
+                    {loading ? 'Loading latest prices…' : <>Get Your Personalized Package <ArrowRight className="ml-2 w-5 h-5 transition-transform group-hover:translate-x-1" /></>}
+                  </Button>
+
+                  <Link to="/science" target="_blank" rel="noopener noreferrer" className="block w-full">
+                    <Button
+                      variant="outline"
+                      fullWidth
+                      className="border-white/30 text-white hover:bg-white hover:text-primary"
+                    >
+                      Learn More About the Science
+                    </Button>
+                  </Link>
+
+                  {savingsLabel && (
+                    <p className="text-center text-xs mt-4 text-accent">
+                      {savingsLabel} with this package
+                    </p>
+                  )}
+                </>
               )}
             </div>
           </motion.div>

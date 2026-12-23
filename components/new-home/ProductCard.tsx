@@ -2,14 +2,15 @@ import { motion } from "framer-motion";
 import { Check, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import Button from "../Button";
+import Skeleton from "../skeleton-loaders/Skeleton";
 import { productCardsData, getLowestPackagePrice } from "@/lib/data";
 import { usePackages } from "@/hooks/usePackages";
 
 const ProductCard: React.FC<{
     product: typeof productCardsData[number]
 }> = ({ product }) => {
-    const { packages } = usePackages(product.productId);
-    const lowestPrice = getLowestPackagePrice(packages) ?? product.startingPrice;
+    const { packages, loading } = usePackages(product.productId);
+    const lowestPrice = getLowestPackagePrice(packages);
 
     return (
         <motion.div
@@ -75,7 +76,16 @@ const ProductCard: React.FC<{
                     <div>
                         <span className="text-xs text-gray-400 block">Pricing from</span>
                         <div className="text-xl font-extrabold text-text">
-                            {lowestPrice !== null ? `₦${lowestPrice.toLocaleString('en-NG')}` : '—'}{' '}
+                            {loading && lowestPrice === null ? (
+                                <span className="inline-flex items-center gap-2">
+                                    <Skeleton className="h-6 w-24 inline-block" />
+                                    <span className="sr-only">Loading price…</span>
+                                </span>
+                            ) : lowestPrice !== null ? (
+                                `₦${lowestPrice.toLocaleString('en-NG')}`
+                            ) : (
+                                '—'
+                            )}{' '}
                             <span className="text-xs font-normal text-gray-500">{product.priceUnit}</span>
                         </div>
                     </div>

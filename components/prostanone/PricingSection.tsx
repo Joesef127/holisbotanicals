@@ -7,7 +7,9 @@ import { useAuth } from '../../context/AuthContext';
 import { useModal } from '../../context/ModalContext';
 import { usePackages } from '../../hooks/usePackages';
 import { API_BASE } from '../../lib/constants';
+import { getSavingsLabel } from '../../lib/data';
 import Button from '../Button';
+import Skeleton from '../skeleton-loaders/Skeleton';
 import { FadeIn, SectionHeader, CheckItem } from './shared';
 import PackageEditModal from './PackageEditModal';
 import { ProductPackage } from '../../types';
@@ -17,7 +19,7 @@ const PricingSection: React.FC = () => {
   const navigate = useNavigate();
   const { isAdmin, token } = useAuth();
   const { showConfirm, showAlert } = useModal();
-  const { packages, refetch } = usePackages();
+  const { packages, loading, error, refetch } = usePackages('prostanone');
   const [editingPkg, setEditingPkg] = useState<ProductPackage | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -92,10 +94,45 @@ const PricingSection: React.FC = () => {
             )}
         </div>
 
+        {loading && packages.length === 0 ? (
+          <div className="flex overflow-x-auto lg:overflow-visible pb-6 pt-2 -mx-4 px-4 sm:mx-0 sm:px-0 sm:pb-0 sm:pt-0 sm:grid sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-3 md:gap-6 mb-10">
+            {Array.from({ length: 3 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="w-[82vw] max-w-[320px] shrink-0 sm:w-auto sm:max-w-none sm:shrink flex flex-col rounded-3xl overflow-hidden border-2 border-gray-200 bg-white p-7 shadow-sm"
+              >
+                <Skeleton className="h-6 w-2/3 mb-2" />
+                <Skeleton className="h-3.5 w-1/2 mb-5" />
+                <div className="flex items-center gap-2 mb-3">
+                  <Skeleton className="h-8 w-28" />
+                  <span className="text-xs text-text-muted animate-pulse">Loading price…</span>
+                </div>
+                <Skeleton className="h-5 w-24 rounded-full mb-5" />
+                <div className="space-y-2.5 mb-6 grow">
+                  <Skeleton className="h-3.5 w-full" />
+                  <Skeleton className="h-3.5 w-5/6" />
+                  <Skeleton className="h-3.5 w-4/5" />
+                </div>
+                <Button fullWidth variant="outline" size="md" disabled>
+                  Loading price…
+                </Button>
+              </div>
+            ))}
+          </div>
+        ) : !loading && error && packages.length === 0 ? (
+          <div className="max-w-md mx-auto text-center bg-white border border-red-200 rounded-2xl p-8 mb-10 shadow-sm">
+            <p className="text-sm text-gray-700 mb-4">
+              Couldn&apos;t load the latest package prices right now. Please try again.
+            </p>
+            <Button size="md" onClick={() => void refetch()}>
+              Retry Loading Prices
+            </Button>
+          </div>
+        ) : (
         <div className="flex overflow-x-auto lg:overflow-visible pb-6 pt-2 -mx-4 px-4 sm:mx-0 sm:px-0 sm:pb-0 sm:pt-0 sm:grid sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-3 md:gap-6 mb-10 snap-x snap-mandatory no-scrollbar">
           {packages.map((pkg, i) => {
             const isBest = !!pkg.badge;
-            const pkgImg =  images.prostanone;
+            const savingsLabel = getSavingsLabel(pkg);
 
             return (
               <FadeIn
@@ -163,11 +200,11 @@ const PricingSection: React.FC = () => {
                       )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 mb-4">
-                      {pkg.savingsText && pkg.originalPrice && pkg.originalPrice > pkg.price ? (
+                      {savingsLabel ? (
                         <span className="inline-block bg-success/10 text-success text-xs px-2.5 py-1 rounded-full w-fit">
-                          Save ₦{(Number(pkg.originalPrice) - Number(pkg.price)).toLocaleString()}
+                          {savingsLabel}
                         </span>
-                      ): (
+                      ) : (
                         <span className="text-xs text-text-muted">Standard Rate</span>
                       )}
                       <span className="inline-block bg-amber-50 text-amber-700 border border-amber-200 text-xs px-2.5 py-1 rounded-full w-fit font-medium">
@@ -192,9 +229,10 @@ const PricingSection: React.FC = () => {
                       fullWidth
                       variant={isBest ? 'primary' : 'outline'}
                       size="md"
+                      disabled={loading}
                       onClick={() => handleOrder(pkg.id)}
                     >
-                      Order Now <ArrowRight size={16} className="ml-1.5" />
+                      {loading ? 'Updating price…' : <>Order Now <ArrowRight size={16} className="ml-1.5" /></>}
                     </Button>
                   </div>
                 </div>
@@ -202,6 +240,7 @@ const PricingSection: React.FC = () => {
             );
           })}
         </div>
+        )}
 
         {modalOpen && (
           <PackageEditModal

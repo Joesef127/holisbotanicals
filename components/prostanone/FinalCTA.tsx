@@ -11,7 +11,7 @@ import PaymentSelector from './PaymentSelector.tsx';
 import CTAHero from './CTAHero.tsx';
 
 const FinalCTA: React.FC = () => {
-  const { packages } = usePackages('prostanone');
+  const { packages, loading: packagesLoading, error: packagesError, refetch } = usePackages('prostanone');
   const {
     form,
     fieldErrors,
@@ -27,7 +27,7 @@ const FinalCTA: React.FC = () => {
     handleChange,
     handleSubmit,
     inputClass,
-  } = useFinalCTAForm(packages);
+  } = useFinalCTAForm(packages, { packagesLoading, onRefetchPackages: refetch });
 
   return (
     <section
@@ -112,15 +112,32 @@ const FinalCTA: React.FC = () => {
             </FormField>
 
             <FormField label="Choose Your Order Quantity" controlId="packageId" required>
-              <CustomDropdown
-                id="packageId"
-                value={form.packageId}
-                onChange={(v) => handleChange({ target: { name: 'packageId', value: v } } as React.ChangeEvent<HTMLSelectElement>)}
-                options={packages.map(p => ({
-                  value: p.id,
-                  label: `${p.name} - ₦${p.price.toLocaleString()} (${p.description})`,
-                }))}
-              />
+              {packagesLoading && packages.length === 0 ? (
+                <div className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-gray-50 text-sm text-gray-400 animate-pulse">
+                  Loading packages &amp; live prices…
+                </div>
+              ) : !packagesLoading && packagesError && packages.length === 0 ? (
+                <div className="w-full px-4 py-3 rounded-xl border border-red-200 bg-red-50 text-sm text-red-700 flex items-center justify-between gap-3">
+                  <span>Couldn&apos;t load latest package prices.</span>
+                  <button
+                    type="button"
+                    onClick={() => void refetch()}
+                    className="font-semibold underline hover:text-red-900 shrink-0"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : (
+                <CustomDropdown
+                  id="packageId"
+                  value={form.packageId}
+                  onChange={(v) => handleChange({ target: { name: 'packageId', value: v } } as React.ChangeEvent<HTMLSelectElement>)}
+                  options={packages.map(p => ({
+                    value: p.id,
+                    label: `${p.name} - ₦${p.price.toLocaleString()} (${p.description})`,
+                  }))}
+                />
+              )}
             </FormField>
 
             <FormField label="Your State" controlId="state" required>
@@ -149,6 +166,7 @@ const FinalCTA: React.FC = () => {
               deliveryFee={deliveryFee}
               total={total}
               deliveryLabel={deliveryLabel}
+              loading={packagesLoading && packages.length === 0}
             />
 
             <PaymentSelector
@@ -160,7 +178,7 @@ const FinalCTA: React.FC = () => {
 
             <button
               type="submit"
-              disabled={loading || !paymentMethod || (paymentMethod === 'online' && !gatewayChoice)}
+              disabled={loading || packagesLoading || !selectedPkg || !paymentMethod || (paymentMethod === 'online' && !gatewayChoice)}
               className="w-full bg-primary hover:bg-primary/90 disabled:opacity-50 text-white font-extrabold text-lg py-4 rounded-2xl transition-colors shadow-lg shadow-primary/25 flex items-center justify-center gap-2"
             >
               {loading ? (
@@ -168,10 +186,18 @@ const FinalCTA: React.FC = () => {
                   <Loader2 size={20} className="animate-spin" />{' '}
                   {paymentMethod === 'online' ? 'Processing...' : 'Submitting...'}
                 </>
+              ) : packagesLoading ? (
+                <>
+                  <Loader2 size={20} className="animate-spin" /> Loading prices…
+                </>
               ) : paymentMethod === 'online' ? (
                 <>
                   <CreditCard size={18} />
-                  {gatewayChoice === 'korapay' ? 'Pay with Korapay' : 'Select Payment Gateway'}
+                  {gatewayChoice === 'korapay'
+                    ? 'Pay with Korapay'
+                    : gatewayChoice === 'payaza'
+                      ? 'Pay with Payaza'
+                      : 'Select Payment Gateway'}
                 </>
               ) : (
                 'Place Order, Pay on Delivery'

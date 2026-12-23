@@ -8,10 +8,11 @@ import { useAuth } from '../../context/AuthContext';
 import { useModal } from '../../context/ModalContext';
 import { Testimonial } from '../../types';
 import { API_BASE } from '../../lib/constants';
+import Skeleton from '../skeleton-loaders/Skeleton';
 import TestimonialEditModal from '../prostanone/TestimonialEditModal';
 
 export const MenosetSocialProof: React.FC = () => {
-  const { testimonials, refetch } = useTestimonials('menoset');
+  const { testimonials, loading, error, refetch } = useTestimonials('menoset');
   const { isAdmin, token } = useAuth();
   const { showConfirm, showAlert } = useModal();
   const [editingT, setEditingT] = useState<Testimonial | null>(null);
@@ -96,6 +97,32 @@ export const MenosetSocialProof: React.FC = () => {
         </div>
 
         {/* Testimonials Modern Grid */}
+        {loading && testimonials.length === 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {Array.from({ length: 3 }).map((_, idx) => (
+              <div key={idx} className="rounded-3xl border border-gray-100 bg-surface p-7 sm:p-8 shadow-sm space-y-4">
+                <Skeleton className="h-4 w-28" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-5/6" />
+                <div className="pt-4 border-t border-gray-100">
+                  <Skeleton className="h-4 w-28 mb-2" />
+                  <Skeleton className="h-3 w-20" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : !loading && error && testimonials.length === 0 ? (
+          <div className="text-center py-8 text-sm text-text-muted">
+            <p className="mb-3">Couldn&apos;t load customer reviews right now.</p>
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              className="text-primary font-semibold underline hover:text-primary/80"
+            >
+              Retry
+            </button>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {testimonials.map((item, idx) => (
             <motion.div
@@ -191,6 +218,7 @@ export const MenosetSocialProof: React.FC = () => {
             </motion.div>
           ))}
         </div>
+        )}
 
         {modalOpen && (
           <TestimonialEditModal

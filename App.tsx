@@ -8,6 +8,7 @@ import {
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import { AppProvider } from "./context/AppContext";
+import { PackagesProvider } from "./context/PackagesContext";
 import { ModalProvider } from "./context/ModalContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { AuthProvider } from "./context/AuthContext";
@@ -80,8 +81,9 @@ const App: React.FC = () => {
       <ThemeProvider>
         <ModalProvider>
           <AuthProvider>
-            <AppProvider>
-              <Router>
+            <PackagesProvider>
+              <AppProvider>
+                <Router>
                 <ScrollToTop />
                 <div className="flex flex-col min-h-screen">
                   <Navbar />
@@ -299,6 +301,7 @@ const App: React.FC = () => {
                 </div>
               </Router>
             </AppProvider>
+            </PackagesProvider>
             <Modal />
           </AuthProvider>
         </ModalProvider>

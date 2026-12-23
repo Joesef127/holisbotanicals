@@ -8,6 +8,12 @@ const testimonialsRoute = new Hono();
 
 // GET /api/testimonials — public
 testimonialsRoute.get('/', async (c) => {
+  c.header(
+    'Cache-Control',
+    c.req.query('_t')
+      ? 'no-store'
+      : 'public, max-age=0, s-maxage=60, stale-while-revalidate=120',
+  );
   const productId = c.req.query('productId');
   if (productId) {
     const rows = await db

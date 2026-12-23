@@ -20,6 +20,12 @@ menosetPackagesRoute.get('/', async (c) => {
     productId: 'menoset' as const,
   }));
 
+  c.header(
+    'Cache-Control',
+    c.req.query('_t')
+      ? 'no-store'
+      : 'public, max-age=0, s-maxage=30, stale-while-revalidate=60',
+  );
   return c.json(mapped);
 });
 
@@ -38,8 +44,31 @@ menosetPackagesRoute.post('/', requireAdmin, async (c) => {
   }>();
 
   if (!body.name || typeof body.name !== 'string' || !body.name.trim()) return c.json({ error: 'Package name is required' }, 400);
-  if (body.price === undefined || body.price === null || typeof body.price !== 'number' || Number.isNaN(body.price) || body.price < 0) {
+  if (
+    body.price === undefined ||
+    body.price === null ||
+    typeof body.price !== 'number' ||
+    !Number.isFinite(body.price) ||
+    !Number.isInteger(body.price) ||
+    body.price < 0
+  ) {
     return c.json({ error: 'Price is required' }, 400);
+  }
+  if (
+    body.originalPrice !== undefined &&
+    body.originalPrice !== null &&
+    (typeof body.originalPrice !== 'number' ||
+      !Number.isFinite(body.originalPrice) ||
+      !Number.isInteger(body.originalPrice) ||
+      body.originalPrice < 0)
+  ) {
+    return c.json({ error: 'Original price must be a non-negative integer' }, 400);
+  }
+  if (
+    body.containers !== undefined &&
+    (typeof body.containers !== 'number' || !Number.isInteger(body.containers) || body.containers < 1)
+  ) {
+    return c.json({ error: 'Containers must be a positive integer' }, 400);
   }
 
   const id = generatePackageId('menoset', body.name);
@@ -89,9 +118,35 @@ menosetPackagesRoute.put('/:id', requireAdmin, async (c) => {
     }
     allowedFields.name = body.name.trim();
   }
-  if (body.containers !== undefined) allowedFields.containers = body.containers;
-  if (body.price !== undefined) allowedFields.price = body.price;
-  if (body.originalPrice !== undefined) allowedFields.originalPrice = body.originalPrice;
+  if (body.containers !== undefined) {
+    if (typeof body.containers !== 'number' || !Number.isInteger(body.containers) || body.containers < 1) {
+      return c.json({ error: 'Containers must be a positive integer' }, 400);
+    }
+    allowedFields.containers = body.containers;
+  }
+  if (body.price !== undefined) {
+    if (
+      typeof body.price !== 'number' ||
+      !Number.isFinite(body.price) ||
+      !Number.isInteger(body.price) ||
+      body.price < 0
+    ) {
+      return c.json({ error: 'Price must be a non-negative integer' }, 400);
+    }
+    allowedFields.price = body.price;
+  }
+  if (body.originalPrice !== undefined) {
+    if (
+      body.originalPrice !== null &&
+      (typeof body.originalPrice !== 'number' ||
+        !Number.isFinite(body.originalPrice) ||
+        !Number.isInteger(body.originalPrice) ||
+        body.originalPrice < 0)
+    ) {
+      return c.json({ error: 'Original price must be a non-negative integer' }, 400);
+    }
+    allowedFields.originalPrice = body.originalPrice;
+  }
   if (body.description !== undefined) {
     if (body.description === null || typeof body.description !== 'string') {
       return c.json({ error: 'Description must be a string' }, 400);

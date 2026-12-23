@@ -9,6 +9,8 @@ interface Props {
   state: string;
   gatewayChoice: 'korapay' | 'payaza' | null;
   loading: boolean;
+  packagesLoading?: boolean;
+  disabled?: boolean;
   onSubmit: React.FormEventHandler;
   onBack: () => void;
 }
@@ -20,6 +22,8 @@ const StepReviewOnline: React.FC<Props> = ({
   state,
   gatewayChoice,
   loading,
+  packagesLoading = false,
+  disabled = false,
   onSubmit,
   onBack,
 }) => (
@@ -38,12 +42,16 @@ const StepReviewOnline: React.FC<Props> = ({
     <div className="bg-gray-50 p-4 rounded-xl mb-6">
       <div className="flex justify-between items-center mb-2 text-sm">
         <span className="text-gray-600">Subtotal</span>
-        <span className="font-medium text-gray-800">₦{subtotal.toLocaleString()}</span>
+        <span className="font-medium text-gray-800">
+          {packagesLoading ? <span className="text-gray-400 animate-pulse">Loading…</span> : `₦${subtotal.toLocaleString()}`}
+        </span>
       </div>
       <div className="flex justify-between items-center mb-4 text-sm border-b pb-4 border-gray-200">
         <span className="text-gray-600">Delivery Fee ({state})</span>
         <span className="font-medium text-gray-800">
-          {finalDeliveryFee === 0 ? (
+          {packagesLoading ? (
+            <span className="text-gray-400 animate-pulse">…</span>
+          ) : finalDeliveryFee === 0 ? (
             <span className="text-green-600 font-bold">FREE</span>
           ) : (
             `₦${finalDeliveryFee.toLocaleString()}`
@@ -52,7 +60,9 @@ const StepReviewOnline: React.FC<Props> = ({
       </div>
       <div className="flex justify-between items-center mt-2">
         <span className="font-bold text-gray-800 text-lg">Total Amount</span>
-        <span className="text-2xl font-extrabold text-primary">₦{total.toLocaleString()}</span>
+        <span className="text-2xl font-extrabold text-primary">
+          {packagesLoading ? <span className="text-gray-400 animate-pulse text-sm font-normal">Loading latest prices…</span> : `₦${total.toLocaleString()}`}
+        </span>
       </div>
       <p className="text-xs text-gray-500 mt-2">Includes taxes and shipping</p>
     </div>
@@ -76,10 +86,14 @@ const StepReviewOnline: React.FC<Props> = ({
         type="submit"
         fullWidth
         size="md"
-        disabled={loading}
+        disabled={loading || packagesLoading || disabled}
         className="shadow-xl shadow-primary/20"
       >
-        {loading ? 'Initializing Gateway...' : `Pay Securely ₦${total.toLocaleString()}`}
+        {loading
+          ? 'Initializing Gateway...'
+          : packagesLoading
+            ? 'Loading latest prices…'
+            : `Pay Securely ₦${total.toLocaleString()}`}
       </Button>
       <p className="text-center text-xs text-gray-500 flex items-center justify-center gap-1 mt-4">
         <Lock className="w-3 h-3" /> Secure 256-bit SSL Encrypted Payment

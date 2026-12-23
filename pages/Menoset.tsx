@@ -1,5 +1,7 @@
 import React from 'react';
 import { useSeoMeta } from '../hooks/useSeoMeta';
+import { usePackages } from '../hooks/usePackages';
+import { getLowestPackagePrice } from '../lib/data';
 import { PAGE_URLS, generateProductSchema, generateFAQSchema, SITE_CONFIG } from '../lib/seo';
 import { images } from '@/lib';
 
@@ -50,6 +52,9 @@ const MENOSET_FAQS = [
 ];
 
 const Menoset: React.FC = () => {
+  const { packages } = usePackages('menoset');
+  const lowestPrice = getLowestPackagePrice(packages);
+
   // Official SEO Metadata from Website Content Document Section 14
   useSeoMeta(
     {
@@ -83,7 +88,7 @@ const Menoset: React.FC = () => {
             brand: 'Menoset',
             manufacturer: 'Holis Botanical Gardens',
             image: SITE_CONFIG.logo,
-            price: 15000,
+            price: lowestPrice ?? undefined,
             currency: 'NGN',
             availability: 'https://schema.org/InStock',
           }),

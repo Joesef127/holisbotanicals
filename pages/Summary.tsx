@@ -1,12 +1,12 @@
 import React, { useMemo } from 'react';
 import { useApp } from '../context/AppContext';
-import { ALL_PACKAGES } from '../lib/constants.ts';
-import { usePackages } from '../hooks/usePackages';
+import { useAllPackages } from '../hooks/usePackages';
 import { ProductPackage } from '../types';
 import { useSeoMeta } from '../hooks/useSeoMeta';
 import Button from '../components/Button';
+import SummarySkeleton from '../components/skeleton-loaders/summary/SummarySkeleton';
 import { Link, useNavigate } from 'react-router-dom';
-import { ShieldCheck, ArrowRight, Truck, Minus, Plus, Clock } from 'lucide-react';
+import { ShieldCheck, ArrowRight, Minus, Plus, AlertTriangle } from 'lucide-react';
 import { images } from '@/lib';
 import { useModal } from '../context/ModalContext';
 
@@ -22,16 +22,12 @@ const Summary: React.FC = () => {
    const { cart, removeFromCart, updateQuantity, clearCart } = useApp();
    const navigate = useNavigate();
    const { showConfirm } = useModal();
-   const { packages: prostanonePackages } = usePackages('prostanone');
-   const { packages: menosetPackages } = usePackages('menoset');
-
-   const allPackages = useMemo(() => {
-      const map = new Map<string, ProductPackage>();
-      ALL_PACKAGES.forEach(p => map.set(p.id, p));
-      prostanonePackages.forEach(p => map.set(p.id, p));
-      menosetPackages.forEach(p => map.set(p.id, p));
-      return Array.from(map.values());
-   }, [prostanonePackages, menosetPackages]);
+   const {
+      packages: allPackages,
+      loading: packagesLoading,
+      error: packagesError,
+      refetch,
+   } = useAllPackages();
 
    const cartItemsWithPackages = useMemo(() => {
       return cart
@@ -42,21 +38,45 @@ const Summary: React.FC = () => {
          .filter((entry): entry is { item: typeof cart[0]; pkg: ProductPackage } => Boolean(entry.pkg));
    }, [cart, allPackages]);
 
-   // Calculate totals
+   const unavailableCartItems = useMemo(() => {
+      if (packagesLoading) return [];
+      return cart.filter(item => !allPackages.some(p => p.id === item.packageId));
+   }, [cart, allPackages, packagesLoading]);
+
+   // Calculate subtotal (delivery fee is calculated at checkout)
    const subtotal = useMemo(() => {
       return cartItemsWithPackages.reduce((acc, { item, pkg }) => acc + pkg.price * item.quantity, 0);
    }, [cartItemsWithPackages]);
 
-   const shipping = 0; // Free shipping
-   const total = subtotal + shipping;
+   const handleRemoveUnavailable = () => {
+      unavailableCartItems.forEach(item => removeFromCart(item.packageId));
+   };
 
-   if (cartItemsWithPackages.length === 0) {
+   if (cart.length === 0) {
       return (
          <div className="min-h-screen pt-24 flex flex-col items-center justify-center bg-background px-4">
             <h2 className="text-2xl font-bold mb-4">Your cart is empty</h2>
             <Link to="/">
                <Button>Return to Home</Button>
             </Link>
+         </div>
+      );
+   }
+
+   if (packagesLoading && allPackages.length === 0) {
+      return <SummarySkeleton />;
+   }
+
+   if (!packagesLoading && packagesError && allPackages.length === 0) {
+      return (
+         <div className="min-h-screen pt-24 flex flex-col items-center justify-center bg-background px-4 text-center">
+            <div className="max-w-md bg-white border border-red-200 rounded-3xl p-8 shadow-sm">
+               <h2 className="text-xl font-bold mb-2">Couldn&apos;t load latest prices</h2>
+               <p className="text-sm text-text-muted mb-6">
+                  Please retry to fetch live package prices before proceeding to checkout.
+               </p>
+               <Button onClick={() => void refetch()}>Retry Loading Prices</Button>
+            </div>
          </div>
       );
    }
@@ -68,6 +88,23 @@ const Summary: React.FC = () => {
                <h1 className="text-3xl font-bold text-primary mb-2">Order Summary</h1>
                <p className="text-text-muted">Review your selected package before checkout.</p>
             </div>
+
+            {unavailableCartItems.length > 0 && (
+               <div className="mb-6 bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5 text-sm text-amber-800">
+                     <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-amber-600" />
+                     <span>
+                        {unavailableCartItems.length === 1
+                           ? '1 item in your cart is no longer available.'
+                           : `${unavailableCartItems.length} items in your cart are no longer available.`}{' '}
+                        Remove unavailable items to continue.
+                     </span>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={handleRemoveUnavailable}>
+                     Remove unavailable
+                  </Button>
+               </div>
+            )}
 
             <div className="bg-white rounded-3xl shadow-sm overflow-hidden border border-gray-100">
                <div className="divide-y divide-gray-100">
@@ -161,16 +198,20 @@ const Summary: React.FC = () => {
                <div className="bg-gray-50 p-8 mt-6 border-t border-gray-100">
                   <div className="flex flex-col md:flex-row justify-between items-center gap-6">
                      <div className="text-center md:text-left">
-                        <p className="text-sm text-gray-500 mb-1">Total Amount</p>
-                        <p className="text-3xl font-bold text-primary">₦{total.toLocaleString()}</p>
+                        <p className="text-sm text-gray-500 mb-1">Subtotal</p>
+                        <p className="text-3xl font-bold text-primary">
+                           {packagesLoading ? 'Loading…' : `₦${subtotal.toLocaleString()}`}
+                        </p>
+                        <p className="text-xs text-gray-400 mt-1">Delivery fee calculated at checkout</p>
                      </div>
                      <div className='grid sm:grid-cols-2 gap-2.5'>
                      <Button
                         size="md"
+                        disabled={packagesLoading || cartItemsWithPackages.length === 0 || unavailableCartItems.length > 0}
                         onClick={() => navigate('/checkout')}
                         className="w-full md:w-auto px-12 shadow-xl shadow-primary/20"
                      >
-                        Secure Checkout <ArrowRight className="ml-2 w-5 h-5" />
+                        {packagesLoading ? 'Loading prices…' : <>Secure Checkout <ArrowRight className="ml-2 w-5 h-5" /></>}
                      </Button>
                      <Button
                         size="md"

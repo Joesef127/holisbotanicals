@@ -250,6 +250,100 @@ describe('Security, Payments & Hardening Integration Tests', () => {
       expect(ctaJson.orderId).toMatch(/^CTA-/);
       expect(ctaJson.totalAmount).toBe(15000);
     });
+
+    it('rejects order with 409 PRICE_CHANGED when expectedTotal does not match live DB total', async () => {
+      mockSelect
+        .mockReturnValueOnce({
+          from: () => ({
+            where: () =>
+              Promise.resolve([
+                { id: 'starter', name: 'Starter Pack', price: 20000, containers: 1 },
+              ]),
+          }),
+        })
+        .mockReturnValueOnce({ from: () => ({ where: () => Promise.resolve([]) }) });
+
+      const res = await data.request('/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': nextIp() },
+        body: JSON.stringify({
+          items: [{ packageId: 'starter', quantity: 1 }],
+          expectedTotal: 15000,
+          name: 'Chidi Okonkwo',
+          email: 'chidi@example.com',
+          phone: '08012345678',
+          address: '12 Adeola Odeku Street',
+          city: 'Victoria Island',
+          state: 'Lagos',
+          paymentMethod: 'cod',
+        }),
+      });
+
+      expect(res.status).toBe(409);
+      const json = await res.json();
+      expect(json.code).toBe('PRICE_CHANGED');
+      expect(json.totalAmount).toBe(20000);
+      expect(json.expectedTotal).toBe(15000);
+      expect(mockInsert).not.toHaveBeenCalled();
+      expect(mockSendOrderConfirmationEmail).not.toHaveBeenCalled();
+    });
+
+    it('accepts order with 201 when expectedTotal matches DB total, and rejects invalid expectedTotal with 400', async () => {
+      const badRes = await data.request('/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': nextIp() },
+        body: JSON.stringify({
+          items: [{ packageId: 'starter', quantity: 1 }],
+          expectedTotal: -100,
+          name: 'Chidi Okonkwo',
+          email: 'chidi@example.com',
+          phone: '08012345678',
+          address: '12 Adeola Odeku Street',
+          city: 'Victoria Island',
+          state: 'Lagos',
+          paymentMethod: 'cod',
+        }),
+      });
+      expect(badRes.status).toBe(400);
+
+      mockSelect
+        .mockReturnValueOnce({
+          from: () => ({
+            where: () =>
+              Promise.resolve([
+                { id: 'starter', name: 'Starter Pack', price: 20000, containers: 1 },
+              ]),
+          }),
+        })
+        .mockReturnValueOnce({ from: () => ({ where: () => Promise.resolve([]) }) });
+
+      mockInsert.mockImplementationOnce(() => ({
+        values: (vals: Record<string, unknown>) => ({
+          returning: () => Promise.resolve([{ id: 4, ...vals }]),
+        }),
+      }));
+      mockUpdate.mockReturnValueOnce({
+        set: () => ({ where: () => Promise.resolve() }),
+      });
+
+      const okRes = await data.request('/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': nextIp() },
+        body: JSON.stringify({
+          items: [{ packageId: 'starter', quantity: 1 }],
+          expectedTotal: 20000,
+          name: 'Chidi Okonkwo',
+          email: 'chidi@example.com',
+          phone: '08012345678',
+          address: '12 Adeola Odeku Street',
+          city: 'Victoria Island',
+          state: 'Lagos',
+          paymentMethod: 'cod',
+        }),
+      });
+      expect(okRes.status).toBe(201);
+      expect((await okRes.json()).totalAmount).toBe(20000);
+    });
   });
 
   describe('2. Payaza & KoraPay amount verification & webhooks', () => {
