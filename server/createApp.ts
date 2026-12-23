@@ -10,6 +10,7 @@ import payments from "./routes/payments";
 import data from "./routes/data";
 import seo from "./routes/seo";
 import auditLogsRoute from "./routes/auditLogs";
+import settingsRoute from "./routes/settings";
 import { getAllowedOrigins } from "./config";
 
 /** Single shared Hono app used by Vercel (api/index.ts), the Node server and dev server. */
@@ -43,6 +44,7 @@ export function createApp() {
   app.route("/blog", blog);
   app.route("/payments", payments);
   app.route("/audit-logs", auditLogsRoute);
+  app.route("/settings", settingsRoute);
   app.route("/", data);
   app.route("/", seo);
 

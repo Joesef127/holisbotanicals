@@ -1,4 +1,4 @@
-export type ContentResource = 'packages' | 'testimonials' | 'blog';
+export type ContentResource = 'packages' | 'testimonials' | 'blog' | 'settings';
 export type ContentProductId = 'prostanone' | 'menoset';
 
 export interface ContentSyncEvent {

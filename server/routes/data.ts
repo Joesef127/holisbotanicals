@@ -2,7 +2,8 @@
 import type { Context } from 'hono';
 import { inArray, isNull, and, sql, asc } from 'drizzle-orm';
 import { db } from '../db';
-import { orders, distributors, newsletterSubscribers, contactMessages } from '../db/schema';
+import { orders, distributors, newsletterSubscribers, contactMessages, prostanonePackages, menosetPackages } from '../db/schema';
+import { computeOrderAnalytics, isValidAnalyticsRange } from '../utils/analytics';
 import { requireAdmin } from '../middleware/auth';
 import { rateLimit } from '../middleware/rateLimit';
 import { syncToSheet } from '../utils/sheets';
@@ -446,6 +447,37 @@ data.get('/stats', requireAdmin, async (c) => {
     subscribers: s.n,
     contacts: cm.n,
   });
+});
+
+// GET /api/analytics — admin only, range-aware trends, deltas, product/payment mix & top states
+data.get('/analytics', requireAdmin, async (c) => {
+  const rawRange = c.req.query('range');
+  const range = isValidAnalyticsRange(rawRange) ? rawRange : '30d';
+
+  const [orderRows, prosRows, menoRows] = await Promise.all([
+    db
+      .select({
+        id: orders.id,
+        totalAmount: orders.totalAmount,
+        paymentStatus: orders.paymentStatus,
+        paymentMethod: orders.paymentMethod,
+        itemsOrdered: orders.itemsOrdered,
+        shippingAddress: orders.shippingAddress,
+        createdAt: orders.createdAt,
+      })
+      .from(orders)
+      .where(isNull(orders.deletedAt)),
+    db.select({ name: prostanonePackages.name }).from(prostanonePackages),
+    db.select({ name: menosetPackages.name }).from(menosetPackages),
+  ]);
+
+  const analytics = computeOrderAnalytics(orderRows, range, {
+    prostanoneNames: prosRows.map((p) => p.name),
+    menosetNames: menoRows.map((p) => p.name),
+  });
+
+  c.header('Cache-Control', 'no-store');
+  return c.json(analytics);
 });
 
 export default data;

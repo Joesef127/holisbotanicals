@@ -3,8 +3,23 @@ import { Link } from 'react-router-dom';
 import { NAV_LINKS } from '../lib/constants.ts';
 import { Twitter, Facebook, Instagram, Phone, Mail, Youtube } from 'lucide-react';
 import { images } from '@/lib';
+import { useSiteSettings } from '../context/SiteSettingsContext';
+
+function formatPhoneDisplay(wa: string): string {
+  const digits = wa.replace(/\D/g, '');
+  if (digits.startsWith('234') && digits.length === 13) {
+    return `0${digits.slice(3)}`;
+  }
+  return digits ? `+${digits}` : '08155931140';
+}
 
 const Footer: React.FC = () => {
+  const { settings } = useSiteSettings();
+  const waDigits = settings.whatsappNumber.replace(/\D/g, '') || '2348155931140';
+  const waDisplay = formatPhoneDisplay(waDigits);
+  const supportEmail = settings.supportEmail || 'support@holisbotanicals.com';
+  const supportHours = settings.supportHours || 'Mon-Sat, 9AM-6PM WAT';
+
   return (
     <footer className="bg-secondary text-white pt-16 pb-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -46,14 +61,14 @@ const Footer: React.FC = () => {
             <ul className="space-y-3">
               <li className="flex items-center text-gray-300 text-sm">
                 <Phone className="w-4 h-4 mr-3" />
-                <a href="https://wa.me/2348155931140" target="_blank" rel="noopener noreferrer" className="hover:text-green-400">08155931140</a>
+                <a href={`https://wa.me/${waDigits}`} target="_blank" rel="noopener noreferrer" className="hover:text-green-400">{waDisplay}</a>
               </li>
               <li className="flex items-center text-gray-300 text-sm">
                 <Mail className="w-4 h-4 mr-3" />
-                <a href="mailto:support@holisbotanicals.com" className="hover:text-green-400 transition-colors">support@holisbotanicals.com</a>
+                <a href={`mailto:${supportEmail}`} className="hover:text-green-400 transition-colors">{supportEmail}</a>
               </li>
               <li className="text-gray-300 text-sm ml-7">
-                Mon-Sat, 9AM-6PM WAT
+                {supportHours}
               </li>
               <li className="text-gray-300 text-sm pt-4 border-t border-white/10 mt-2">
                 <strong>Holis Botanical Gardens</strong><br />

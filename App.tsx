@@ -12,6 +12,7 @@ import Footer from "./components/Footer";
 import { AppProvider } from "./context/AppContext";
 import { PackagesProvider } from "./context/PackagesContext";
 import { TestimonialsProvider } from "./context/TestimonialsContext";
+import { SiteSettingsProvider } from "./context/SiteSettingsContext";
 import { ModalProvider } from "./context/ModalContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { AuthProvider } from "./context/AuthContext";
@@ -364,12 +365,14 @@ const App: React.FC = () => {
           <AuthProvider>
             <PackagesProvider>
               <TestimonialsProvider>
-                <AppProvider>
-                  <Router>
-                    <ScrollToTop />
-                    <AppShell />
-                  </Router>
-                </AppProvider>
+                <SiteSettingsProvider>
+                  <AppProvider>
+                    <Router>
+                      <ScrollToTop />
+                      <AppShell />
+                    </Router>
+                  </AppProvider>
+                </SiteSettingsProvider>
               </TestimonialsProvider>
             </PackagesProvider>
             <Modal />

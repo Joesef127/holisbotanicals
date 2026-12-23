@@ -10,7 +10,8 @@ export type AuditCategory =
   | 'blog'
   | 'order'
   | 'payment'
-  | 'lead';
+  | 'lead'
+  | 'settings';
 
 export type AuditSeverity = 'info' | 'warning' | 'critical';
 export type AuditActorType = 'admin' | 'customer' | 'webhook' | 'system';

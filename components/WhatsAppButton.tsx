@@ -3,12 +3,13 @@ import { MessageCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useApp } from '../context/AppContext';
 import { useAllPackages } from '../hooks/usePackages';
-
-const WHATSAPP_NUMBER = '2348155931140';
+import { useSiteSettings } from '../context/SiteSettingsContext';
 
 const WhatsAppButton: React.FC = () => {
     const { cart } = useApp();
     const { packages: allPackages } = useAllPackages();
+    const { settings } = useSiteSettings();
+    const whatsappNumber = settings.whatsappNumber.replace(/\D/g, '') || '2348155931140';
 
     const buildMessage = () => {
         if (cart.length > 0) {
@@ -23,7 +24,7 @@ const WhatsAppButton: React.FC = () => {
         return "Hi, I would like to place an order.";
     };
 
-    const href = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(buildMessage())}`;
+    const href = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(buildMessage())}`;
 
     return (
         <AnimatePresence>

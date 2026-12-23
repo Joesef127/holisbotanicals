@@ -17,6 +17,7 @@ export const admins = pgTable('admins', {
   loginChallengeExpiresAt: timestamp('login_challenge_expires_at'),
   failedOtpAttempts: integer('failed_otp_attempts').default(0).notNull(),
   lastOtpSentAt: timestamp('last_otp_sent_at'),
+  tokenVersion: integer('token_version').default(0).notNull(),
 });
 
 export const prostanonePackages = pgTable('prostanone_packages', {
@@ -154,3 +155,38 @@ export const auditLogs = pgTable('audit_logs', {
   index('audit_logs_action_idx').on(t.action),
   index('audit_logs_actor_id_idx').on(t.actorId),
 ]);
+
+export const adminSessions = pgTable('admin_sessions', {
+  id: varchar('id', { length: 64 }).primaryKey(),
+  adminId: integer('admin_id')
+    .notNull()
+    .references(() => admins.id, { onDelete: 'cascade' }),
+  ipAddress: varchar('ip_address', { length: 64 }),
+  userAgent: varchar('user_agent', { length: 500 }),
+  isTrusted: boolean('is_trusted').default(false).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  lastSeenAt: timestamp('last_seen_at').defaultNow().notNull(),
+  expiresAt: timestamp('expires_at').notNull(),
+  revokedAt: timestamp('revoked_at'),
+}, (t) => [
+  index('admin_sessions_admin_id_idx').on(t.adminId),
+  index('admin_sessions_expires_at_idx').on(t.expiresAt),
+]);
+
+export const siteSettings = pgTable('site_settings', {
+  id: integer('id').primaryKey().default(1),
+  whatsappNumber: varchar('whatsapp_number', { length: 30 }).notNull().default('2348155931140'),
+  supportEmail: varchar('support_email', { length: 255 }).notNull().default('support@holisbotanicals.com'),
+  salesNotificationEmail: varchar('sales_notification_email', { length: 255 }).notNull().default('sales@holisbotanicals.com'),
+  supportHours: varchar('support_hours', { length: 120 }).notNull().default('Mon-Sat, 9AM-6PM WAT'),
+  deliveryEtaLagos: varchar('delivery_eta_lagos', { length: 120 }).notNull().default('Same-day / 24 hours'),
+  deliveryEtaOther: varchar('delivery_eta_other', { length: 120 }).notNull().default('2–4 business days'),
+  announcementEnabled: boolean('announcement_enabled').notNull().default(false),
+  announcementText: varchar('announcement_text', { length: 280 }).notNull().default(''),
+  announcementLink: varchar('announcement_link', { length: 300 }).notNull().default(''),
+  announcementLinkLabel: varchar('announcement_link_label', { length: 60 }).notNull().default('Learn more'),
+  announcementStartsAt: timestamp('announcement_starts_at'),
+  announcementEndsAt: timestamp('announcement_ends_at'),
+  auditRetentionDays: integer('audit_retention_days').notNull().default(365),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
