@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShoppingBag, CheckCircle, Users, Mail, MessageSquare, Banknote } from 'lucide-react';
+import { ShoppingBag, CheckCircle, Banknote, TrendingUp } from 'lucide-react';
 import { Stats } from './adminTypes';
 
 interface AdminStatCardsProps {
@@ -8,21 +8,22 @@ interface AdminStatCardsProps {
 
 const AdminStatCards: React.FC<AdminStatCardsProps> = ({ stats }) => {
   const revenue = stats.revenue ?? 0;
+  const avgOrderValue = stats.paidOrders > 0 ? Math.round(revenue / stats.paidOrders) : 0;
+  const confirmationRate =
+    stats.orders > 0 ? Math.round((stats.paidOrders / stats.orders) * 100) : 0;
+
   const cards = [
     {
       label: 'Confirmed Revenue',
       value: `₦${revenue.toLocaleString('en-NG')}`,
-      sub:
-        stats.paidOrders > 0
-          ? `Avg ₦${Math.round(revenue / stats.paidOrders).toLocaleString('en-NG')} / order`
-          : 'No confirmed orders yet',
+      sub: `${stats.paidOrders} confirmed order${stats.paidOrders === 1 ? '' : 's'}`,
       icon: <Banknote className="w-5 h-5" />,
       color: 'text-emerald-700 bg-emerald-50',
     },
     {
       label: 'Total Orders',
       value: stats.orders,
-      sub: `${stats.paidOrders} confirmed`,
+      sub: stats.orders > 0 ? `${confirmationRate}% confirmation rate` : 'No orders yet',
       icon: <ShoppingBag className="w-5 h-5" />,
       color: 'text-blue-600 bg-blue-50',
     },
@@ -37,27 +38,16 @@ const AdminStatCards: React.FC<AdminStatCardsProps> = ({ stats }) => {
       color: 'text-green-600 bg-green-50',
     },
     {
-      label: 'Distributors',
-      value: stats.distributors,
-      icon: <Users className="w-5 h-5" />,
-      color: 'text-purple-600 bg-purple-50',
-    },
-    {
-      label: 'Subscribers',
-      value: stats.subscribers,
-      icon: <Mail className="w-5 h-5" />,
-      color: 'text-orange-600 bg-orange-50',
-    },
-    {
-      label: 'Messages',
-      value: stats.contacts,
-      icon: <MessageSquare className="w-5 h-5" />,
-      color: 'text-rose-600 bg-rose-50',
+      label: 'Avg. Order Value',
+      value: `₦${avgOrderValue.toLocaleString('en-NG')}`,
+      sub: 'Per confirmed order',
+      icon: <TrendingUp className="w-5 h-5" />,
+      color: 'text-primary bg-primary/10',
     },
   ];
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4 mb-8">
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
       {cards.map((card) => (
         <div key={card.label} className="bg-white border border-border rounded-xl p-4 flex flex-col gap-2 shadow-xs">
           <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${card.color}`}>

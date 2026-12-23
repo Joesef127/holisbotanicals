@@ -12,8 +12,11 @@ import {
   ExternalLink,
   LogOut,
   X,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { images } from '@/lib';
+import { useTheme } from '../../context/ThemeContext';
 
 export interface AdminNavItem {
   to: string;
@@ -44,6 +47,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   packagesCount,
   reviewsCount,
 }) => {
+  const { theme, toggleTheme } = useTheme();
+  const isDark = theme === 'dark';
+
   const navItems: AdminNavItem[] = [
     { to: '/admin', label: 'Analytics', icon: BarChart3, end: true },
     { to: '/admin/packages', label: 'Packages', icon: Package, badge: packagesCount },
@@ -59,12 +65,31 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     return (
       <div className="flex flex-col h-full bg-white border-r border-border">
         {/* Header with logo + collapse/close icon at top */}
-        <div
-          className={`flex items-center border-b border-border h-16 px-3 shrink-0 ${
-            isCollapsed ? 'justify-center' : 'justify-between'
-          }`}
-        >
-          {!isCollapsed && (
+        {isCollapsed ? (
+          <div className="flex flex-col items-center gap-2 py-3 px-2 border-b border-border shrink-0">
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              aria-label="Expand sidebar"
+              title="Expand sidebar"
+              className="p-2 rounded-lg text-text-muted hover:text-primary hover:bg-primary/5 transition-colors"
+            >
+              <PanelLeftOpen className="w-5 h-5" />
+            </button>
+            <NavLink
+              to="/admin"
+              title="Holis Botanicals Admin"
+              className="p-1 rounded-lg hover:bg-primary/5 transition-colors"
+            >
+              <img
+                src={images.logo}
+                alt="Holis Botanicals"
+                className="h-7 w-auto object-contain"
+              />
+            </NavLink>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between border-b border-border h-16 px-3 shrink-0">
             <NavLink
               to="/admin"
               onClick={isMobile ? onCloseMobile : undefined}
@@ -75,33 +100,29 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 Admin
               </span>
             </NavLink>
-          )}
 
-          {isMobile ? (
-            <button
-              type="button"
-              onClick={onCloseMobile}
-              aria-label="Close sidebar"
-              className="p-2 rounded-lg text-text-muted hover:text-text hover:bg-background transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onToggleCollapse}
-              aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              className="p-2 rounded-lg text-text-muted hover:text-primary hover:bg-primary/5 transition-colors"
-            >
-              {isCollapsed ? (
-                <PanelLeftOpen className="w-5 h-5" />
-              ) : (
+            {isMobile ? (
+              <button
+                type="button"
+                onClick={onCloseMobile}
+                aria-label="Close sidebar"
+                className="p-2 rounded-lg text-text-muted hover:text-text hover:bg-background transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onToggleCollapse}
+                aria-label="Collapse sidebar"
+                title="Collapse sidebar"
+                className="p-2 rounded-lg text-text-muted hover:text-primary hover:bg-primary/5 transition-colors"
+              >
                 <PanelLeftClose className="w-5 h-5" />
-              )}
-            </button>
-          )}
-        </div>
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Navigation Links */}
         <nav aria-label="Admin navigation" className="flex-1 overflow-y-auto p-3 space-y-1">
@@ -157,6 +178,23 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               <p className="text-xs font-medium text-text truncate">{adminEmail}</p>
             </div>
           )}
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={isCollapsed ? (isDark ? 'Light Mode' : 'Dark Mode') : undefined}
+            className={`w-full flex items-center rounded-xl text-sm font-medium text-text-muted hover:text-primary hover:bg-primary/5 transition-colors cursor-pointer ${
+              isCollapsed ? 'justify-center p-3' : 'gap-3 px-3 py-2.5'
+            }`}
+          >
+            {isDark ? (
+              <Sun className="w-4 h-4 shrink-0" />
+            ) : (
+              <Moon className="w-4 h-4 shrink-0" />
+            )}
+            {!isCollapsed && <span>{isDark ? 'Light Mode' : 'Dark Mode'}</span>}
+          </button>
 
           <a
             href="/"

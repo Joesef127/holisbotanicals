@@ -6,6 +6,7 @@ import { useAllPackages } from '../../hooks/usePackages';
 import { useTestimonials } from '../../hooks/useTestimonials';
 import { images } from '@/lib';
 import AdminSidebar from './AdminSidebar';
+import ThemeToggle from '../ThemeToggle';
 
 const SIDEBAR_STORAGE_KEY = 'holis_admin_sidebar_collapsed';
 
@@ -76,7 +77,7 @@ export const AdminLayout: React.FC = () => {
             Admin
           </span>
         </div>
-        <div className="w-9" />
+        <ThemeToggle className="text-text-muted hover:text-primary hover:bg-primary/5" />
       </header>
 
       <AdminSidebar

@@ -11,6 +11,10 @@ import {
   Info,
   AlertTriangle,
   ShieldAlert,
+  ArrowRight,
+  Monitor,
+  Globe,
+  Tag,
 } from 'lucide-react';
 import { useSeoMeta } from '../../hooks/useSeoMeta';
 import { API_BASE } from '../../lib/constants';
@@ -76,6 +80,220 @@ function computeFromIso(range: string): string | null {
 function escapeCsvCell(val: unknown): string {
   const s = val == null ? '' : String(val);
   return `"${s.replace(/"/g, '""')}"`;
+}
+
+function isPlainObject(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null && !Array.isArray(val);
+}
+
+function isChangePair(val: unknown): val is { from: unknown; to: unknown } {
+  return isPlainObject(val) && 'from' in val && 'to' in val;
+}
+
+function formatDeviceSummary(ua: string | null): string {
+  if (!ua || !ua.trim()) return 'Unknown device';
+
+  let browser = 'Browser';
+  if (/Edg\//i.test(ua)) browser = 'Edge';
+  else if (/OPR\//i.test(ua) || /Opera/i.test(ua)) browser = 'Opera';
+  else if (/Chrome\//i.test(ua) && !/Chromium/i.test(ua)) browser = 'Chrome';
+  else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+  else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) browser = 'Safari';
+  else if (/curl/i.test(ua)) return 'Command-line client (curl)';
+  else if (/Postman/i.test(ua)) return 'Postman';
+  else if (/node|undici|axios/i.test(ua)) return 'Server / API client';
+
+  let os = '';
+  if (/iPhone/i.test(ua)) os = 'iPhone';
+  else if (/iPad/i.test(ua)) os = 'iPad';
+  else if (/Android/i.test(ua)) os = 'Android';
+  else if (/Windows/i.test(ua)) os = 'Windows';
+  else if (/Mac OS X|Macintosh/i.test(ua)) os = 'macOS';
+  else if (/Linux/i.test(ua)) os = 'Linux';
+
+  return os ? `${browser} on ${os}` : browser;
+}
+
+const ENTITY_LABELS: Record<string, string> = {
+  package: 'Package',
+  packages: 'Package',
+  testimonial: 'Review',
+  testimonials: 'Review',
+  blog: 'Blog Post',
+  blog_post: 'Blog Post',
+  order: 'Order',
+  orders: 'Order',
+  payment: 'Payment',
+  admin: 'Admin Account',
+  session: 'Admin Session',
+  auth: 'Admin Account',
+  distributor: 'Distributor Inquiry',
+  subscriber: 'Subscriber',
+  contact: 'Contact Message',
+  upload: 'Media Upload',
+};
+
+function formatEntityLabel(entityType: string | null): string {
+  if (!entityType) return 'General';
+  const normalized = entityType.toLowerCase();
+  return (
+    ENTITY_LABELS[normalized] ??
+    entityType
+      .replace(/[_-]+/g, ' ')
+      .replace(/\b\w/g, (ch) => ch.toUpperCase())
+  );
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  price: 'Price',
+  originalPrice: 'Original Price',
+  containers: 'Containers',
+  savingsText: 'Savings Note',
+  deliveryText: 'Delivery Note',
+  usageNote: 'Usage Note',
+  totalAmount: 'Total Amount',
+  subtotal: 'Subtotal',
+  deliveryFee: 'Delivery Fee',
+  expectedTotal: 'Submitted Total',
+  serverTotal: 'Live Server Total',
+  receivedAmount: 'Amount Received',
+  expectedAmount: 'Expected Amount',
+  receivedCurrency: 'Currency',
+  paymentMethod: 'Payment Method',
+  itemsOrdered: 'Items Ordered',
+  productId: 'Product',
+  gateway: 'Payment Gateway',
+  reference: 'Reference',
+  state: 'Delivery State',
+  attempts: 'Attempts',
+  method: 'Method',
+  clearAll: 'Cleared All',
+  ids: 'Affected Records',
+  trustThisDevice: 'Trusted Device',
+  trustedDevice: 'Trusted Device',
+  twoFactorMethod: '2FA Method',
+  twoFactorEnabled: '2FA Enabled',
+  title: 'Title',
+  category: 'Category',
+  slug: 'Slug',
+  name: 'Name',
+  rating: 'Rating',
+  badge: 'Badge',
+  description: 'Description',
+  subtitle: 'Subtitle',
+  recommendedFor: 'Recommended For',
+  businessType: 'Business Type',
+  event: 'Event',
+  origin: 'Origin',
+  path: 'File Path',
+  sizeBytes: 'File Size',
+  contentType: 'File Type',
+  location: 'Location',
+  text: 'Review Text',
+  sortOrder: 'Display Order',
+  isFeatured: 'Featured',
+  isPopular: 'Most Popular',
+  status: 'Status',
+  reason: 'Reason',
+  email: 'Email',
+  phone: 'Phone',
+  count: 'Count',
+};
+
+const CURRENCY_KEYS = new Set([
+  'price',
+  'originalPrice',
+  'totalAmount',
+  'subtotal',
+  'deliveryFee',
+  'expectedTotal',
+  'serverTotal',
+  'receivedAmount',
+  'expectedAmount',
+]);
+
+const PRODUCT_NAMES: Record<string, string> = {
+  prostanone: 'Prostanone',
+  menoset: 'Menoset',
+};
+
+function formatFieldLabel(key: string): string {
+  if (FIELD_LABELS[key]) return FIELD_LABELS[key];
+  return key
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function formatFieldValue(key: string, val: unknown): string {
+  if (val === null || val === undefined || val === '') return 'None';
+  if (typeof val === 'boolean') return val ? 'Yes' : 'No';
+  if (Array.isArray(val)) {
+    if (val.length === 0) return 'None';
+    if (key === 'ids' || val.length > 4) {
+      return `${val.length} item${val.length === 1 ? '' : 's'}`;
+    }
+    return val.map((v) => String(v)).join(', ');
+  }
+  if (CURRENCY_KEYS.has(key)) {
+    const num = typeof val === 'number' ? val : Number(val);
+    if (Number.isFinite(num)) return `₦${num.toLocaleString('en-NG')}`;
+  }
+  if (key === 'sizeBytes') {
+    const num = typeof val === 'number' ? val : Number(val);
+    if (Number.isFinite(num)) return formatBytes(num);
+  }
+  if (key === 'productId' && typeof val === 'string') {
+    return PRODUCT_NAMES[val.toLowerCase()] ?? val;
+  }
+  if (key === 'rating' && (typeof val === 'number' || typeof val === 'string')) {
+    return `${val} / 5 stars`;
+  }
+  if (typeof val === 'object') {
+    const entries = Object.entries(val as Record<string, unknown>).filter(
+      ([, v]) => v !== null && v !== undefined && v !== '',
+    );
+    if (entries.length === 0) return 'None';
+    return entries.map(([k, v]) => `${formatFieldLabel(k)}: ${formatFieldValue(k, v)}`).join(' · ');
+  }
+  return String(val);
+}
+
+const SKIPPED_DETAIL_KEYS = new Set(['changes', 'url']);
+
+function parseAuditMetadata(metadata: unknown): {
+  changeRows: Array<{ key: string; from: unknown; to: unknown }>;
+  detailRows: Array<{ key: string; value: string }>;
+} {
+  if (!isPlainObject(metadata)) {
+    return { changeRows: [], detailRows: [] };
+  }
+
+  const changeRows: Array<{ key: string; from: unknown; to: unknown }> = [];
+  if (isPlainObject(metadata.changes)) {
+    for (const [key, diff] of Object.entries(metadata.changes)) {
+      if (isChangePair(diff)) {
+        changeRows.push({ key, from: diff.from, to: diff.to });
+      }
+    }
+  }
+
+  const detailRows: Array<{ key: string; value: string }> = [];
+  for (const [key, raw] of Object.entries(metadata)) {
+    if (SKIPPED_DETAIL_KEYS.has(key)) continue;
+    if (raw === null || raw === undefined || raw === '') continue;
+    if (isPlainObject(raw) && Object.keys(raw).length === 0) continue;
+    if (Array.isArray(raw) && raw.length === 0) continue;
+    detailRows.push({ key, value: formatFieldValue(key, raw) });
+  }
+
+  return { changeRows, detailRows };
 }
 
 const AdminAuditLogsPage: React.FC = () => {
@@ -329,31 +547,118 @@ const AdminAuditLogsPage: React.FC = () => {
                   </div>
                 </button>
 
-                {isExpanded && (
-                  <div className="px-4 sm:px-5 pb-4 pt-1 bg-background/60 border-t border-border/60 text-xs space-y-2">
-                    <div className="grid sm:grid-cols-3 gap-2 text-text-muted">
-                      <div>
-                        <span className="font-semibold text-text">Entity:</span>{' '}
-                        {entry.entityType ?? '—'} {entry.entityId ? `(${entry.entityId})` : ''}
-                      </div>
-                      <div>
-                        <span className="font-semibold text-text">IP:</span> {entry.ipAddress ?? '—'}
-                      </div>
-                      <div className="truncate" title={entry.userAgent ?? undefined}>
-                        <span className="font-semibold text-text">Agent:</span> {entry.userAgent ?? '—'}
-                      </div>
-                    </div>
+                {isExpanded && (() => {
+                  const { changeRows, detailRows } = parseAuditMetadata(entry.metadata);
+                  const entityLabel = formatEntityLabel(entry.entityType);
+                  const deviceLabel = formatDeviceSummary(entry.userAgent);
 
-                    {entry.metadata && (
-                      <div>
-                        <p className="font-semibold text-text mb-1">Details / Changes</p>
-                        <pre className="bg-white border border-border rounded-xl p-3 overflow-x-auto text-[11px] leading-relaxed text-text">
-                          {JSON.stringify(entry.metadata, null, 2)}
-                        </pre>
+                  return (
+                    <div className="px-4 sm:px-5 pb-4 pt-3 bg-background/60 border-t border-border/60 text-xs space-y-4">
+                      {/* Context strip */}
+                      <div className="grid sm:grid-cols-3 gap-3 bg-white border border-border rounded-xl p-3">
+                        <div className="flex items-start gap-2 min-w-0">
+                          <Tag className="w-3.5 h-3.5 text-text-muted shrink-0 mt-0.5" />
+                          <div className="min-w-0">
+                            <p className="text-[10px] uppercase tracking-wider font-semibold text-text-muted">
+                              Resource
+                            </p>
+                            <p className="text-text font-medium truncate">
+                              {entityLabel}
+                              {entry.entityId ? ` · ${entry.entityId}` : ''}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-start gap-2 min-w-0">
+                          <Globe className="w-3.5 h-3.5 text-text-muted shrink-0 mt-0.5" />
+                          <div className="min-w-0">
+                            <p className="text-[10px] uppercase tracking-wider font-semibold text-text-muted">
+                              IP Address
+                            </p>
+                            <p className="text-text font-medium truncate">
+                              {entry.ipAddress ?? 'Not recorded'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-start gap-2 min-w-0">
+                          <Monitor className="w-3.5 h-3.5 text-text-muted shrink-0 mt-0.5" />
+                          <div className="min-w-0">
+                            <p className="text-[10px] uppercase tracking-wider font-semibold text-text-muted">
+                              Device
+                            </p>
+                            <p
+                              className="text-text font-medium truncate"
+                              title={entry.userAgent ?? undefined}
+                            >
+                              {deviceLabel}
+                            </p>
+                          </div>
+                        </div>
                       </div>
-                    )}
-                  </div>
-                )}
+
+                      {/* What Changed */}
+                      {changeRows.length > 0 && (
+                        <div className="space-y-2">
+                          <p className="text-[11px] uppercase tracking-wider font-semibold text-text-muted">
+                            What Changed
+                          </p>
+                          <div className="bg-white border border-border rounded-xl divide-y divide-border overflow-hidden">
+                            {changeRows.map((change) => (
+                              <div
+                                key={change.key}
+                                className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3"
+                              >
+                                <span className="font-semibold text-text sm:w-40 shrink-0">
+                                  {formatFieldLabel(change.key)}
+                                </span>
+                                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                  <span className="text-text-muted line-through break-words">
+                                    {formatFieldValue(change.key, change.from)}
+                                  </span>
+                                  <ArrowRight className="w-3.5 h-3.5 text-text-muted shrink-0" />
+                                  <span className="font-semibold text-primary break-words">
+                                    {formatFieldValue(change.key, change.to)}
+                                  </span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Event Details */}
+                      {detailRows.length > 0 && (
+                        <div className="space-y-2">
+                          <p className="text-[11px] uppercase tracking-wider font-semibold text-text-muted">
+                            Event Details
+                          </p>
+                          <dl className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                            {detailRows.map((detail) => (
+                              <div
+                                key={detail.key}
+                                className="bg-white border border-border rounded-xl px-3.5 py-2.5 min-w-0"
+                              >
+                                <dt className="text-[10px] uppercase tracking-wider font-semibold text-text-muted">
+                                  {formatFieldLabel(detail.key)}
+                                </dt>
+                                <dd className="text-xs font-medium text-text mt-0.5 break-words">
+                                  {detail.value}
+                                </dd>
+                              </div>
+                            ))}
+                          </dl>
+                        </div>
+                      )}
+
+                      {changeRows.length === 0 && detailRows.length === 0 && (
+                        <p className="text-text-muted italic">
+                          No additional details were recorded for this event.
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}
