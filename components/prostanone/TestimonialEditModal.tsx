@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Save, Star, UserRound } from 'lucide-react';
 import { Testimonial } from '../../types';
 import { API_BASE } from '../../lib/constants';
+import { broadcastContentChange } from '../../utils/contentSync';
 import { useAuth } from '../../context/AuthContext';
 import Button from '../Button';
 
@@ -116,6 +117,7 @@ const TestimonialEditModal: React.FC<Props> = ({ testimonial, defaultProductId =
       }
 
       const saved: Testimonial = await res.json();
+      broadcastContentChange({ resource: 'testimonials', productId: defaultProductId });
       onSaved(saved);
       onClose();
     } catch (err: any) {

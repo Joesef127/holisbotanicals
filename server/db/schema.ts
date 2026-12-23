@@ -1,4 +1,4 @@
-import { pgTable, serial, varchar, integer, text, timestamp, boolean, index } from 'drizzle-orm/pg-core';
+import { pgTable, serial, varchar, integer, text, timestamp, boolean, index, jsonb } from 'drizzle-orm/pg-core';
 
 export const admins = pgTable('admins', {
   id: serial('id').primaryKey(),
@@ -133,3 +133,24 @@ export const testimonials = pgTable('testimonials', {
   rating: integer('rating').notNull().default(5),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
+
+export const auditLogs = pgTable('audit_logs', {
+  id: serial('id').primaryKey(),
+  action: varchar('action', { length: 100 }).notNull(),
+  category: varchar('category', { length: 50 }).notNull(),
+  severity: varchar('severity', { length: 20 }).default('info').notNull(),
+  actorType: varchar('actor_type', { length: 20 }).notNull(),
+  actorId: varchar('actor_id', { length: 255 }),
+  entityType: varchar('entity_type', { length: 50 }),
+  entityId: varchar('entity_id', { length: 120 }),
+  summary: text('summary').notNull(),
+  metadata: jsonb('metadata').$type<Record<string, unknown> | null>(),
+  ipAddress: varchar('ip_address', { length: 64 }),
+  userAgent: varchar('user_agent', { length: 500 }),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (t) => [
+  index('audit_logs_created_at_idx').on(t.createdAt),
+  index('audit_logs_category_idx').on(t.category),
+  index('audit_logs_action_idx').on(t.action),
+  index('audit_logs_actor_id_idx').on(t.actorId),
+]);

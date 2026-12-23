@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { ProductPackage } from '../types';
 import { API_BASE } from '../lib/constants';
+import { broadcastContentChange } from '../utils/contentSync';
 import { useAuth } from '../context/AuthContext';
 import { useModal } from '../context/ModalContext';
 
@@ -110,6 +111,7 @@ export function usePackageForm({ pkg, defaultProductId = 'prostanone', onSaved, 
       }
 
       const saved: ProductPackage = await res.json();
+      broadcastContentChange({ resource: 'packages', productId: defaultProductId });
       onSaved(saved);
       onClose();
     } catch (err: any) {
@@ -142,6 +144,7 @@ export function usePackageForm({ pkg, defaultProductId = 'prostanone', onSaved, 
         return;
       }
       setDeleting(false);
+      broadcastContentChange({ resource: 'packages', productId: defaultProductId });
       onDeleted?.(pkg.id);
       onClose();
     } catch {

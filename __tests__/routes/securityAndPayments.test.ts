@@ -16,6 +16,12 @@ const mockSendOrderConfirmationEmail = vi.fn().mockResolvedValue(true);
 const mockSendVerificationEmail = vi.fn().mockResolvedValue(true);
 const mockSendVerificationSMS = vi.fn().mockResolvedValue(true);
 const mockSyncToSheet = vi.fn().mockResolvedValue(true);
+const mockLogAudit = vi.fn().mockResolvedValue(undefined);
+
+vi.mock('../../server/utils/audit', () => ({
+  logAudit: (...args: unknown[]) => mockLogAudit(...args),
+  diffObjects: () => null,
+}));
 
 vi.mock('../../server/db', () => ({
   db: {

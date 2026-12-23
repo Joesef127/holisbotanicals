@@ -6,6 +6,7 @@ import { blogPosts } from '../db/schema';
 import { eq, sql, desc } from 'drizzle-orm';
 import { requireAdmin } from '../middleware/auth';
 import { parsePagination } from '../utils/validation';
+import { diffObjects, logAudit } from '../utils/audit';
 
 const blog = new Hono();
 
@@ -92,11 +93,26 @@ blog.post('/upload', requireAdmin, async (c) => {
     access: 'public',
     contentType: file.type,
   });
+  await logAudit(c, {
+    action: 'blog.image_uploaded',
+    category: 'blog',
+    actorType: 'admin',
+    entityType: 'blog_image',
+    entityId: blob.url.split('/').pop() ?? null,
+    summary: `Uploaded blog cover image (${Math.round(file.size / 1024)} KB)`,
+    metadata: { contentType: file.type, sizeBytes: file.size, url: blob.url },
+  });
   return c.json({ url: blob.url }, 201);
 });
 
 // GET /api/blog — public (paginated)
 blog.get('/', async (c) => {
+  c.header(
+    'Cache-Control',
+    c.req.query('_t')
+      ? 'no-store'
+      : 'public, max-age=0, s-maxage=15, stale-while-revalidate=45',
+  );
   const { limit, offset } = parsePagination(c.req.query('page'), c.req.query('limit'));
   const posts = await db
     .select()
@@ -109,6 +125,12 @@ blog.get('/', async (c) => {
 
 // GET /api/blog/:slug — public (also increments view count)
 blog.get('/:slug', async (c) => {
+  c.header(
+    'Cache-Control',
+    c.req.query('_t')
+      ? 'no-store'
+      : 'public, max-age=0, s-maxage=15, stale-while-revalidate=45',
+  );
   const slug = c.req.param('slug');
   if (!slug) return c.json({ error: 'Missing slug' }, 400);
   const [post] = await db.select().from(blogPosts).where(eq(blogPosts.slug, slug));
@@ -149,6 +171,16 @@ blog.post('/', requireAdmin, async (c) => {
     })
     .returning();
 
+  await logAudit(c, {
+    action: 'blog.created',
+    category: 'blog',
+    actorType: 'admin',
+    entityType: 'blog_post',
+    entityId: created.slug,
+    summary: `Published blog post "${created.title}"`,
+    metadata: { slug: created.slug, category: created.category, title: created.title },
+  });
+
   return c.json(created, 201);
 });
 
@@ -159,6 +191,14 @@ blog.put('/:slug', requireAdmin, async (c) => {
   const body = await c.req.json<Record<string, unknown>>().catch(() => null);
   if (!body) return c.json({ error: 'Invalid JSON body' }, 400);
 
+  let before: Record<string, unknown> | null = null;
+  try {
+    const [existing] = await db.select().from(blogPosts).where(eq(blogPosts.slug, slug));
+    before = (existing as unknown as Record<string, unknown>) ?? null;
+  } catch {
+    before = null;
+  }
+
   const updated = await db
     .update(blogPosts)
     .set({ ...pickPostFields(body), updatedAt: new Date() })
@@ -166,6 +206,19 @@ blog.put('/:slug', requireAdmin, async (c) => {
     .returning();
 
   if (updated.length === 0) return c.json({ error: 'Not found' }, 404);
+  await logAudit(c, {
+    action: 'blog.updated',
+    category: 'blog',
+    actorType: 'admin',
+    entityType: 'blog_post',
+    entityId: slug,
+    summary: `Updated blog post "${String(updated[0].title ?? slug)}"`,
+    metadata: {
+      changes: diffObjects(before, updated[0] as unknown as Record<string, unknown>, [
+        'title', 'excerpt', 'category', 'coverImage', 'author', 'readTime',
+      ]),
+    },
+  });
   return c.json(updated[0]);
 });
 
@@ -175,6 +228,16 @@ blog.delete('/:slug', requireAdmin, async (c) => {
   if (!slug) return c.json({ error: 'Missing slug' }, 400);
   const deleted = await db.delete(blogPosts).where(eq(blogPosts.slug, slug)).returning();
   if (deleted.length === 0) return c.json({ error: 'Not found' }, 404);
+  await logAudit(c, {
+    action: 'blog.deleted',
+    category: 'blog',
+    severity: 'warning',
+    actorType: 'admin',
+    entityType: 'blog_post',
+    entityId: slug,
+    summary: `Deleted blog post "${deleted[0].title}"`,
+    metadata: { slug, title: deleted[0].title },
+  });
   return c.json({ success: true });
 });
 

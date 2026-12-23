@@ -3,6 +3,9 @@ import { db } from '../db';
 import { testimonials } from '../db/schema';
 import { asc, eq } from 'drizzle-orm';
 import { requireAdmin } from '../middleware/auth';
+import { diffObjects, logAudit } from '../utils/audit';
+
+const AUDIT_KEYS = ['productId', 'name', 'age', 'location', 'text', 'rating'] as const;
 
 const testimonialsRoute = new Hono();
 
@@ -12,7 +15,7 @@ testimonialsRoute.get('/', async (c) => {
     'Cache-Control',
     c.req.query('_t')
       ? 'no-store'
-      : 'public, max-age=0, s-maxage=60, stale-while-revalidate=120',
+      : 'public, max-age=0, s-maxage=15, stale-while-revalidate=45',
   );
   const productId = c.req.query('productId');
   if (productId) {
@@ -53,6 +56,16 @@ testimonialsRoute.post('/', requireAdmin, async (c) => {
     })
     .returning();
 
+  await logAudit(c, {
+    action: 'testimonial.created',
+    category: 'testimonial',
+    actorType: 'admin',
+    entityType: 'testimonial',
+    entityId: String(inserted[0].id),
+    summary: `Added ${inserted[0].productId} review by "${inserted[0].name}" (${inserted[0].rating}★)`,
+    metadata: { productId: inserted[0].productId, name: inserted[0].name, rating: inserted[0].rating },
+  });
+
   return c.json(inserted[0], 201);
 });
 
@@ -78,6 +91,14 @@ testimonialsRoute.put('/:id', requireAdmin, async (c) => {
   if (body.text !== undefined) fields.text = body.text.trim();
   if (body.rating !== undefined) fields.rating = body.rating;
 
+  let before: Record<string, unknown> | null = null;
+  try {
+    const [existing] = await db.select().from(testimonials).where(eq(testimonials.id, id));
+    before = (existing as unknown as Record<string, unknown>) ?? null;
+  } catch {
+    before = null;
+  }
+
   const updated = await db
     .update(testimonials)
     .set(fields)
@@ -85,6 +106,20 @@ testimonialsRoute.put('/:id', requireAdmin, async (c) => {
     .returning();
 
   if (updated.length === 0) return c.json({ error: 'Testimonial not found' }, 404);
+
+  await logAudit(c, {
+    action: 'testimonial.updated',
+    category: 'testimonial',
+    actorType: 'admin',
+    entityType: 'testimonial',
+    entityId: String(id),
+    summary: `Updated ${updated[0].productId} review by "${updated[0].name}"`,
+    metadata: {
+      productId: updated[0].productId,
+      changes: diffObjects(before, updated[0] as unknown as Record<string, unknown>, AUDIT_KEYS),
+    },
+  });
+
   return c.json(updated[0]);
 });
 
@@ -95,6 +130,16 @@ testimonialsRoute.delete('/:id', requireAdmin, async (c) => {
 
   const deleted = await db.delete(testimonials).where(eq(testimonials.id, id)).returning();
   if (deleted.length === 0) return c.json({ error: 'Testimonial not found' }, 404);
+  await logAudit(c, {
+    action: 'testimonial.deleted',
+    category: 'testimonial',
+    severity: 'warning',
+    actorType: 'admin',
+    entityType: 'testimonial',
+    entityId: String(id),
+    summary: `Deleted ${deleted[0].productId} review by "${deleted[0].name}"`,
+    metadata: { productId: deleted[0].productId, name: deleted[0].name },
+  });
   return c.json({ success: true });
 });
 

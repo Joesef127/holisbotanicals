@@ -1,4 +1,5 @@
 import { API_BASE } from '../lib/constants';
+import { subscribeContentChange } from '../utils/contentSync';
 import type { BlogPost } from '../lib/blogData';
 import { useSeoMeta } from '../hooks/useSeoMeta';
 import { PAGE_URLS, generateSchema, SITE_CONFIG } from '../lib/seo';
@@ -6,10 +7,9 @@ import BlogHeroSection from '../components/blog/BlogHeroSection';
 import BlogCategoryFilter from '../components/blog/BlogCategoryFilter';
 import BlogArticleGrid from '../components/blog/BlogArticleGrid';
 import BlogSkeleton from '../components/skeleton-loaders/blog/BlogSkeleton';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 
 const Blog: React.FC = () => {
-  // SEO configuration for blog page
   useSeoMeta(
     {
       title: 'Holis Wellness Journal - Tips, Research & Wellness Insights',
@@ -43,14 +43,22 @@ const Blog: React.FC = () => {
   const [allPosts, setAllPosts] = useState<BlogPost[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    setLoading(true);
-    fetch(`${API_BASE}/api/blog`)
+  const fetchPosts = useCallback((bustCache = false) => {
+    if (!bustCache) setLoading(true);
+    const url = `${API_BASE}/api/blog${bustCache ? `?_t=${Date.now()}` : ''}`;
+    fetch(url, bustCache ? { cache: 'no-store' } : undefined)
       .then(r => r.json())
       .then((data: BlogPost[]) => setAllPosts(Array.isArray(data) ? data : []))
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    fetchPosts(false);
+    return subscribeContentChange((event) => {
+      if (event.resource === 'blog') fetchPosts(true);
+    });
+  }, [fetchPosts]);
 
   if (loading) return <BlogSkeleton />;
 
@@ -68,7 +76,6 @@ const Blog: React.FC = () => {
       <BlogArticleGrid
         posts={filtered}
         totalPostCount={allPosts.length}
-        onPostDeleted={(slug) => setAllPosts(prev => prev.filter(p => p.slug !== slug))}
       />
     </div>
   );

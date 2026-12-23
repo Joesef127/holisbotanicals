@@ -6,6 +6,12 @@ import { requireAdmin } from '../middleware/auth';
 import prostanonePackagesRoute from './prostanonePackages';
 import menosetPackagesRoute from './menosetPackages';
 import { generatePackageId } from '../utils/packageId';
+import { diffObjects, logAudit } from '../utils/audit';
+
+const AUDIT_KEYS = [
+  'name', 'containers', 'price', 'originalPrice', 'description',
+  'subtitle', 'savingsText', 'deliveryText', 'usageNote', 'badge', 'recommendedFor',
+] as const;
 
 const packagesRoute = new Hono();
 
@@ -22,7 +28,7 @@ packagesRoute.get('/', async (c) => {
     'Cache-Control',
     c.req.query('_t')
       ? 'no-store'
-      : 'public, max-age=0, s-maxage=30, stale-while-revalidate=60',
+      : 'public, max-age=0, s-maxage=10, stale-while-revalidate=30',
   );
 
   if (productId === 'menoset') {
@@ -119,6 +125,15 @@ packagesRoute.post('/', requireAdmin, async (c) => {
           badge: body.badge?.trim() || null,
         })
         .returning();
+      await logAudit(c, {
+        action: 'package.created',
+        category: 'package',
+        actorType: 'admin',
+        entityType: 'menoset_package',
+        entityId: inserted[0].id,
+        summary: `Created Menoset package "${inserted[0].name}" (₦${inserted[0].price.toLocaleString('en-NG')})`,
+        metadata: { productId: 'menoset', name: inserted[0].name, price: inserted[0].price },
+      });
       return c.json({ ...inserted[0], productId: 'menoset' }, 201);
     }
 
@@ -139,6 +154,16 @@ packagesRoute.post('/', requireAdmin, async (c) => {
         recommendedFor: body.recommendedFor?.trim() || null,
       })
       .returning();
+
+    await logAudit(c, {
+      action: 'package.created',
+      category: 'package',
+      actorType: 'admin',
+      entityType: 'prostanone_package',
+      entityId: inserted[0].id,
+      summary: `Created Prostanone package "${inserted[0].name}" (₦${inserted[0].price.toLocaleString('en-NG')})`,
+      metadata: { productId: 'prostanone', name: inserted[0].name, price: inserted[0].price },
+    });
 
     return c.json({ ...inserted[0], productId: 'prostanone' }, 201);
   } catch (err: any) {
@@ -162,25 +187,50 @@ packagesRoute.delete('/:id', requireAdmin, async (c) => {
     } catch {}
   }
 
+  const auditDelete = async (product: 'prostanone' | 'menoset', row: { name?: string; price?: number }) => {
+    await logAudit(c, {
+      action: 'package.deleted',
+      category: 'package',
+      severity: 'warning',
+      actorType: 'admin',
+      entityType: `${product}_package`,
+      entityId: id,
+      summary: `Deleted ${product === 'menoset' ? 'Menoset' : 'Prostanone'} package "${row.name ?? id}"`,
+      metadata: { productId: product, deleted: row },
+    });
+  };
+
   if (productId === 'prostanone') {
     const deletedPros = await db.delete(prostanonePackages).where(eq(prostanonePackages.id, id)).returning();
-    if (deletedPros.length > 0) return c.json({ success: true, productId: 'prostanone' });
+    if (deletedPros.length > 0) {
+      await auditDelete('prostanone', deletedPros[0]);
+      return c.json({ success: true, productId: 'prostanone' });
+    }
     return c.json({ error: 'Package not found' }, 404);
   }
 
   if (productId === 'menoset') {
     const deletedMeno = await db.delete(menosetPackages).where(eq(menosetPackages.id, id)).returning();
-    if (deletedMeno.length > 0) return c.json({ success: true, productId: 'menoset' });
+    if (deletedMeno.length > 0) {
+      await auditDelete('menoset', deletedMeno[0]);
+      return c.json({ success: true, productId: 'menoset' });
+    }
     return c.json({ error: 'Package not found' }, 404);
   }
 
   // Try prostanone first
   const deletedPros = await db.delete(prostanonePackages).where(eq(prostanonePackages.id, id)).returning();
-  if (deletedPros.length > 0) return c.json({ success: true, productId: 'prostanone' });
+  if (deletedPros.length > 0) {
+    await auditDelete('prostanone', deletedPros[0]);
+    return c.json({ success: true, productId: 'prostanone' });
+  }
 
   // Try menoset
   const deletedMeno = await db.delete(menosetPackages).where(eq(menosetPackages.id, id)).returning();
-  if (deletedMeno.length > 0) return c.json({ success: true, productId: 'menoset' });
+  if (deletedMeno.length > 0) {
+    await auditDelete('menoset', deletedMeno[0]);
+    return c.json({ success: true, productId: 'menoset' });
+  }
 
   return c.json({ error: 'Package not found' }, 404);
 });
@@ -272,7 +322,33 @@ packagesRoute.put('/:id', requireAdmin, async (c) => {
   if (body.badge !== undefined) allowedFieldsMeno.badge = body.badge?.trim() || null;
   allowedFieldsMeno.updatedAt = new Date();
 
+  const safeBefore = async (table: typeof prostanonePackages | typeof menosetPackages) => {
+    try {
+      const [row] = await db.select().from(table).where(eq(table.id, id));
+      return (row as unknown as Record<string, unknown>) ?? null;
+    } catch {
+      return null;
+    }
+  };
+
+  const auditUpdate = async (
+    product: 'prostanone' | 'menoset',
+    before: Record<string, unknown> | null,
+    after: Record<string, unknown>,
+  ) => {
+    await logAudit(c, {
+      action: 'package.updated',
+      category: 'package',
+      actorType: 'admin',
+      entityType: `${product}_package`,
+      entityId: id,
+      summary: `Updated ${product === 'menoset' ? 'Menoset' : 'Prostanone'} package "${String(after.name ?? id)}"`,
+      metadata: { productId: product, changes: diffObjects(before, after, AUDIT_KEYS) },
+    });
+  };
+
   if (body.productId === 'prostanone') {
+    const before = await safeBefore(prostanonePackages);
     const updatedPros = await db
       .update(prostanonePackages)
       .set(allowedFieldsPros)
@@ -280,12 +356,14 @@ packagesRoute.put('/:id', requireAdmin, async (c) => {
       .returning();
 
     if (updatedPros.length > 0) {
+      await auditUpdate('prostanone', before, updatedPros[0] as unknown as Record<string, unknown>);
       return c.json({ ...updatedPros[0], productId: 'prostanone' });
     }
     return c.json({ error: 'Package not found' }, 404);
   }
 
   if (body.productId === 'menoset') {
+    const before = await safeBefore(menosetPackages);
     const updatedMeno = await db
       .update(menosetPackages)
       .set(allowedFieldsMeno)
@@ -293,11 +371,13 @@ packagesRoute.put('/:id', requireAdmin, async (c) => {
       .returning();
 
     if (updatedMeno.length > 0) {
+      await auditUpdate('menoset', before, updatedMeno[0] as unknown as Record<string, unknown>);
       return c.json({ ...updatedMeno[0], productId: 'menoset' });
     }
     return c.json({ error: 'Package not found' }, 404);
   }
 
+  const beforePros = await safeBefore(prostanonePackages);
   const updatedPros = await db
     .update(prostanonePackages)
     .set(allowedFieldsPros)
@@ -305,9 +385,11 @@ packagesRoute.put('/:id', requireAdmin, async (c) => {
     .returning();
 
   if (updatedPros.length > 0) {
+    await auditUpdate('prostanone', beforePros, updatedPros[0] as unknown as Record<string, unknown>);
     return c.json({ ...updatedPros[0], productId: 'prostanone' });
   }
 
+  const beforeMeno = await safeBefore(menosetPackages);
   const updatedMeno = await db
     .update(menosetPackages)
     .set(allowedFieldsMeno)
@@ -315,6 +397,7 @@ packagesRoute.put('/:id', requireAdmin, async (c) => {
     .returning();
 
   if (updatedMeno.length > 0) {
+    await auditUpdate('menoset', beforeMeno, updatedMeno[0] as unknown as Record<string, unknown>);
     return c.json({ ...updatedMeno[0], productId: 'menoset' });
   }
 

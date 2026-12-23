@@ -6,6 +6,7 @@ import type { BlogPost } from '../../lib/blogData';
 import BlogCard from '../blog/BlogCard';
 import BlogCardSkeleton from '../skeleton-loaders/blog/BlogCardSkeleton';
 import { API_BASE } from '../../lib/constants';
+import { subscribeContentChange } from '../../utils/contentSync';
 import SectionHeading from '../SectionHeading';
 
 const HolisBlogSection: React.FC<{ reveal: any }> = ({ reveal }) => {
@@ -13,25 +14,32 @@ const HolisBlogSection: React.FC<{ reveal: any }> = ({ reveal }) => {
     const [loading, setLoading] = useState<boolean>(true);
 
     useEffect(() => {
-        setLoading(true);
-        fetch(`${API_BASE}/api/blog`)
-            .then((r) => (r.ok ? r.json() : []))
-            .then((data: BlogPost[]) => {
-                const list = Array.isArray(data) ? data : [];
-                // Sort descending by date/createdAt to guarantee most recent posts are first
-                const sorted = [...list].sort((a, b) => {
-                    const timeA = a.createdAt ? new Date(a.createdAt).getTime() : (a.date ? new Date(a.date).getTime() : 0);
-                    const timeB = b.createdAt ? new Date(b.createdAt).getTime() : (b.date ? new Date(b.date).getTime() : 0);
-                    return timeB - timeA;
+        const loadPosts = (bustCache = false) => {
+            if (!bustCache) setLoading(true);
+            const url = `${API_BASE}/api/blog${bustCache ? `?_t=${Date.now()}` : ''}`;
+            fetch(url, bustCache ? { cache: 'no-store' } : undefined)
+                .then((r) => (r.ok ? r.json() : []))
+                .then((data: BlogPost[]) => {
+                    const list = Array.isArray(data) ? data : [];
+                    // Sort descending by date/createdAt to guarantee most recent posts are first
+                    const sorted = [...list].sort((a, b) => {
+                        const timeA = a.createdAt ? new Date(a.createdAt).getTime() : (a.date ? new Date(a.date).getTime() : 0);
+                        const timeB = b.createdAt ? new Date(b.createdAt).getTime() : (b.date ? new Date(b.date).getTime() : 0);
+                        return timeB - timeA;
+                    });
+                    setPosts(sorted.slice(0, 3));
+                })
+                .catch(() => {
+                    if (!bustCache) setPosts([]);
+                })
+                .finally(() => {
+                    setLoading(false);
                 });
-                setPosts(sorted.slice(0, 3));
-            })
-            .catch(() => {
-                setPosts([]);
-            })
-            .finally(() => {
-                setLoading(false);
-            });
+        };
+        loadPosts(false);
+        return subscribeContentChange((event) => {
+            if (event.resource === 'blog') loadPosts(true);
+        });
     }, []);
 
     return (
@@ -86,7 +94,6 @@ const HolisBlogSection: React.FC<{ reveal: any }> = ({ reveal }) => {
                                 key={post.slug}
                                 post={post}
                                 delay={index * 0.08}
-                                onDeleted={(slug) => setPosts(prev => prev.filter(p => p.slug !== slug))}
                             />
                         ))}
                     </div>

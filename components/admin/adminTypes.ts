@@ -5,6 +5,9 @@ export type ViewMode = 'table' | 'cards';
 export interface Stats {
   orders: number;
   paidOrders: number;
+  codOrders?: number;
+  onlinePaidOrders?: number;
+  revenue?: number;
   distributors: number;
   subscribers: number;
   contacts: number;

@@ -28,7 +28,7 @@ const CreateBlogTopBar: React.FC<CreateBlogTopBarProps> = ({
         className="inline-flex items-center gap-2 text-sm text-gray-600 hover:text-secondary transition-colors"
       >
         <ArrowLeft className="w-4 h-4" />
-        Back to blog
+        Back to Blog Posts
       </button>
 
       <div className="flex items-center gap-2">

@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
-import { API_BASE } from '../lib/constants';
+import { useCallback, useContext, useEffect, useState } from 'react';
+import {
+  TestimonialsContext,
+  fetchProductTestimonials,
+  type TestimonialProductId,
+} from '../context/TestimonialsContext';
 import type { Testimonial } from '../types';
 
-interface UseTestimonialsResult {
+export interface UseTestimonialsResult {
   testimonials: Testimonial[];
   loading: boolean;
   error: string | null;
@@ -10,27 +14,22 @@ interface UseTestimonialsResult {
 }
 
 export function useTestimonials(
-  productId: 'prostanone' | 'menoset' = 'prostanone',
+  productId: TestimonialProductId = 'prostanone',
 ): UseTestimonialsResult {
+  const ctx = useContext(TestimonialsContext);
+
   const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadTestimonials = useCallback(
+  const loadStandalone = useCallback(
     async (bustCache = false) => {
       setLoading(true);
       setError(null);
       try {
-        const url = `${API_BASE}/api/testimonials?productId=${productId}${bustCache ? `&_t=${Date.now()}` : ''}`;
-        const res = await fetch(url, bustCache ? { cache: 'no-store' } : undefined);
-        if (!res.ok) {
-          throw new Error(`Failed to load testimonials (${res.status})`);
-        }
-        const rows: unknown = await res.json();
-        if (!Array.isArray(rows)) {
-          throw new Error('Invalid response while loading testimonials');
-        }
-        setTestimonials(rows as Testimonial[]);
+        const rows = await fetchProductTestimonials(productId, bustCache);
+        setTestimonials(rows);
+        setError(null);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Could not load reviews');
       } finally {
@@ -41,12 +40,28 @@ export function useTestimonials(
   );
 
   useEffect(() => {
-    void loadTestimonials(false);
-  }, [loadTestimonials]);
+    if (ctx) return;
+    void loadStandalone(false);
+  }, [ctx, loadStandalone]);
 
-  const refetch = useCallback(async () => {
-    await loadTestimonials(true);
-  }, [loadTestimonials]);
+  const refetchStandalone = useCallback(async () => {
+    await loadStandalone(true);
+  }, [loadStandalone]);
 
-  return { testimonials, loading, error, refetch };
+  const refetchCtx = useCallback(async () => {
+    if (!ctx) return;
+    await ctx.refetch(productId);
+  }, [ctx, productId]);
+
+  if (ctx) {
+    const state = ctx[productId];
+    return {
+      testimonials: state.testimonials,
+      loading: state.loading,
+      error: state.error,
+      refetch: refetchCtx,
+    };
+  }
+
+  return { testimonials, loading, error, refetch: refetchStandalone };
 }

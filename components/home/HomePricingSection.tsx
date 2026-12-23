@@ -1,69 +1,23 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
-import { ShieldCheck, CheckCircle, Clock, ArrowRight, MoreVertical, Pencil, Trash2, PlusCircle } from 'lucide-react';
+import { ShieldCheck, CheckCircle, Clock, ArrowRight } from 'lucide-react';
 import Button from '../Button';
 import { SMALL_PRINT } from '../../lib/constants';
 import { useApp } from '../../context/AppContext';
-import { useAuth } from '../../context/AuthContext';
-import { useModal } from '../../context/ModalContext';
 import { usePackages } from '../../hooks/usePackages';
-import { API_BASE } from '../../lib/constants';
 import { getSavingsLabel } from '../../lib/data';
 import { images } from '../../lib';
 import Skeleton from '../skeleton-loaders/Skeleton';
-import PackageEditModal from '../prostanone/PackageEditModal';
-import { ProductPackage } from '../../types';
 
 const HomePricingSection: React.FC = () => {
   const navigate = useNavigate();
   const { addToCart } = useApp();
-  const { isAdmin, token } = useAuth();
-  const { showConfirm, showAlert } = useModal();
   const { packages, loading, error, refetch } = usePackages('prostanone');
-  const [editingPkg, setEditingPkg] = useState<ProductPackage | null>(null);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
   const handlePackageSelect = (pkgId: string) => {
     addToCart(pkgId);
     navigate('/summary');
-  };
-
-  const openEdit = (pkg: ProductPackage) => { setEditingPkg(pkg); setModalOpen(true); };
-  const openAdd = () => { setEditingPkg(null); setModalOpen(true); };
-
-  const handleDelete = async (pkg: ProductPackage) => {
-    setOpenMenuId(null);
-    const confirmed = await showConfirm({
-      title: 'Delete Package',
-      message: `Delete "${pkg.name}"? This cannot be undone.`,
-      confirmLabel: 'Delete',
-      cancelLabel: 'Cancel',
-      destructive: true,
-    });
-    if (!confirmed) return;
-    try {
-      const res = await fetch(`${API_BASE}/api/packages/prostanone/${pkg.id}`, {
-        method: 'DELETE',
-        credentials: 'include',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        showAlert({
-          title: 'Delete Failed',
-          message: data.error || 'Failed to delete package. Please try again.',
-        });
-        return;
-      }
-      refetch();
-    } catch {
-      showAlert({
-        title: 'Network Error',
-        message: 'Could not connect to the server. Please check your connection and try again.',
-      });
-    }
   };
 
   return (
@@ -71,25 +25,9 @@ const HomePricingSection: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-16 text-center">
         <h2 className="text-4xl md:text-5xl font-extrabold text-primary mb-6 tracking-tight">Choose Your Package</h2>
         <p className="text-xl text-text-muted max-w-2xl mx-auto">Simple transparent pricing. Experience the power of nature with guaranteed results.</p>
-
-        <div className="flex justify-center mt-6">
-          {isAdmin && (
-            <Button
-              variant="outline"
-              size="md"
-              type="button"
-              onClick={openAdd}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-white text-sm font-semibold hover:bg-primary/90 transition-colors shadow-sm"
-            >
-              <PlusCircle className="w-4 h-4" />
-              Add Package
-            </Button>
-          )}
-        </div>
       </div>
 
       <div className="flex flex-col-reverse lg:flex-row gap-8 pb-12 px-4 md:px-8 max-w-350 mx-auto lg:items-stretch">
-
         {/* Static Hero Image Card */}
         <div className="relative shrink-0 w-full lg:w-112.5 rounded-3xl overflow-hidden shadow-2xl group border border-gray-200 lg:sticky lg:top-8 h-100 lg:h-auto min-h-125">
           <img src={images.prostanone_home} alt="Prostanone Premium Product" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" loading="lazy" />
@@ -151,120 +89,93 @@ const HomePricingSection: React.FC = () => {
               </div>
             </div>
           ) : (
-          <div className="flex overflow-x-auto gap-4 pb-12 snap-x snap-mandatory grow items-stretch px-4 pt-8 no-scrollbar">
-            {packages.map((pkg) => {
-              const isFeatured = pkg.badge?.toUpperCase() === 'RECOMMENDED';
-              const savingsLabel = getSavingsLabel(pkg);
-              return (
-              <div
-                key={pkg.id}
-                className={`relative shrink-0 w-72 sm:w-80 lg:w-88 min-h-125 p-6 sm:p-8 rounded-3xl flex flex-col snap-center border transition-all duration-300 hover:shadow-2xl ${isFeatured
-                    ? 'border-primary bg-primary text-white shadow-xl scale-[1.02] z-10 mx-2'
-                    : 'border-gray-200 bg-white'
-                  }`}
-              >
-                {isAdmin && (
-                  <div className="absolute top-3 right-3 z-20">
-                    <button
-                      onClick={(e) => { e.stopPropagation(); setOpenMenuId(openMenuId === pkg.id ? null : pkg.id); }}
-                      className="w-7 h-7 flex items-center justify-center rounded-full bg-white/80 hover:bg-white shadow text-gray-500 hover:text-gray-800 transition-colors"
-                    >
-                      <MoreVertical className="w-4 h-4" />
-                    </button>
-                    {openMenuId === pkg.id && (
-                      <div className="absolute right-0 top-8 bg-white border border-gray-100 rounded-xl shadow-xl py-1 min-w-[140px] z-30">
-                        <button
-                          onClick={(e) => { e.stopPropagation(); openEdit(pkg); }}
-                          className="flex items-center gap-2.5 w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
-                        >
-                          <Pencil className="w-3.5 h-3.5 text-primary" /> Edit
-                        </button>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); handleDelete(pkg); }}
-                          className="flex items-center gap-2.5 w-full px-4 py-2 text-sm text-rose-600 hover:bg-rose-50 transition-colors"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" /> Delete
-                        </button>
+            <div className="flex overflow-x-auto gap-4 pb-12 snap-x snap-mandatory grow items-stretch px-4 pt-8 no-scrollbar">
+              {packages.map((pkg) => {
+                const isFeatured = pkg.badge?.toUpperCase() === 'RECOMMENDED';
+                const savingsLabel = getSavingsLabel(pkg);
+                return (
+                  <div
+                    key={pkg.id}
+                    className={`relative shrink-0 w-72 sm:w-80 lg:w-88 min-h-125 p-6 sm:p-8 rounded-3xl flex flex-col snap-center border transition-all duration-300 hover:shadow-2xl ${isFeatured
+                      ? 'border-primary bg-primary text-white shadow-xl scale-[1.02] z-10 mx-2'
+                      : 'border-gray-200 bg-white'
+                      }`}
+                  >
+                    {isFeatured && (
+                      <div className="absolute inset-0 rounded-3xl overflow-hidden pointer-events-none">
+                        <div className="absolute top-0 right-0 w-32 h-32 bg-accent/20 rounded-full blur-3xl -mr-10 -mt-10"></div>
                       </div>
                     )}
-                  </div>
-                )}
-                {isFeatured && (
-                  <div className="absolute inset-0 rounded-3xl overflow-hidden pointer-events-none">
-                    <div className="absolute top-0 right-0 w-32 h-32 bg-accent/20 rounded-full blur-3xl -mr-10 -mt-10"></div>
-                  </div>
-                )}
-                {pkg.badge && (
-                  <div className={`absolute -top-4 w-10/12 left-1/2 transform -translate-x-1/2 font-bold text-xs py-1.5 px-4 rounded-b-xl uppercase tracking-wider text-center flex items-center justify-center gap-2 shadow-sm ${isFeatured ? 'bg-accent text-primary' : 'bg-gray-100 text-gray-600'}`}>
-                    <ShieldCheck className="w-3 h-3" /> {pkg.badge}
-                  </div>
-                )}
-
-                <div className="mt-4 relative z-10">
-                  <h3 className={`text-xl font-bold mb-1 ${isFeatured ? 'text-white' : 'text-text'}`}>{pkg.name}</h3>
-                  {pkg.subtitle && <p className={`text-sm font-semibold mb-2 ${isFeatured ? 'text-accent' : 'text-primary'}`}>{pkg.subtitle}</p>}
-                </div>
-
-                <div className="flex flex-col items-start gap-1 mb-6">
-                  {pkg.originalPrice && pkg.originalPrice > pkg.price && (
-                    <span className={`text-sm line-through ${isFeatured ? 'text-white/60' : 'text-gray-400'}`}>Was ₦{pkg.originalPrice.toLocaleString()}</span>
-                  )}
-                  <div className="flex items-baseline gap-2">
-                    <span className={`text-4xl font-extrabold tracking-tight ${isFeatured ? 'text-white' : 'text-primary'}`}>₦{pkg.price.toLocaleString()}</span>
-                  </div>
-                  {savingsLabel && (
-                    <span className={`text-sm font-bold px-2 py-1 rounded-md mt-2 ${isFeatured ? 'bg-white/10 text-accent' : 'bg-green-50 text-green-700'}`}>
-                      {savingsLabel}
-                    </span>
-                  )}
-                  <span className="mt-2 inline-block bg-amber-50 text-amber-700 border border-amber-200 text-xs px-2.5 py-1 rounded-full w-fit font-medium">
-                    Pay on Delivery Available
-                  </span>
-                </div>
-
-                <p className={`text-sm mb-4 pb-4 border-b grow ${isFeatured ? 'text-white/80 border-white/10' : 'text-text-muted border-gray-100'}`}>
-                  {pkg.description}
-                  {pkg.recommendedFor && <><br /><br /><strong className={isFeatured ? 'text-white' : 'text-gray-800'}>{pkg.recommendedFor}</strong></>}
-
-                </p>
-
-                {pkg.usageNote && (
-                  <div className={`mb-6 flex items-center gap-2 p-3 rounded-xl text-xs font-bold leading-tight ${isFeatured ? 'bg-white/10 text-accent' : 'bg-accent/10 text-primary'}`}>
-                    <Clock className="w-4 h-4 shrink-0" />
-                    <span>{pkg.usageNote}</span>
-                  </div>
-                )}
-
-                <ul className="space-y-4 mb-8 text-sm">
-                  <li className="flex items-center gap-3">
-                    <div className={`p-1 rounded-full ${isFeatured ? 'bg-white/10 text-accent' : 'bg-green-50 text-green-500'}`}>
-                      <CheckCircle className="w-4 h-4" />
-                    </div>
-                    <span className={isFeatured ? 'text-white/90' : 'text-gray-600'}>{pkg.containers} Herbal Packs</span>
-                  </li>
-                  {pkg.deliveryText && (
-                    <li className="flex items-center gap-3">
-                      <div className={`p-1 rounded-full ${isFeatured ? 'bg-white/10 text-accent' : 'bg-green-50 text-green-500'}`}>
-                        <CheckCircle className="w-4 h-4" />
+                    {pkg.badge && (
+                      <div className={`absolute -top-4 w-10/12 left-1/2 transform -translate-x-1/2 font-bold text-xs py-1.5 px-4 rounded-b-xl uppercase tracking-wider text-center flex items-center justify-center gap-2 shadow-sm ${isFeatured ? 'bg-accent text-primary' : 'bg-gray-100 text-gray-600'}`}>
+                        <ShieldCheck className="w-3 h-3" /> {pkg.badge}
                       </div>
-                      <span className={isFeatured ? 'text-white/90' : 'text-gray-600'}>{pkg.deliveryText}</span>
-                    </li>
-                  )}
-                </ul>
+                    )}
 
-                <Button
-                  size="sm"
-                  variant={isFeatured ? 'secondary' : 'outline'}
-                  disabled={loading}
-                  className={isFeatured ? 'w-full shadow-lg shadow-accent/20 text-primary hover:bg-white hover:text-primary transition-colors relative z-10' : 'w-full border-gray-300 relative z-10'}
-                  onClick={() => handlePackageSelect(pkg.id)}
-                >
-                  {loading ? 'Updating price…' : 'Select Package'}
-                </Button>
-              </div>
-              );
-            })}
-          </div>
+                    <div className="mt-4 relative z-10">
+                      <h3 className={`text-xl font-bold mb-1 ${isFeatured ? 'text-white' : 'text-text'}`}>{pkg.name}</h3>
+                      {pkg.subtitle && <p className={`text-sm font-semibold mb-2 ${isFeatured ? 'text-accent' : 'text-primary'}`}>{pkg.subtitle}</p>}
+                    </div>
+
+                    <div className="flex flex-col items-start gap-1 mb-6">
+                      {pkg.originalPrice && pkg.originalPrice > pkg.price && (
+                        <span className={`text-sm line-through ${isFeatured ? 'text-white/60' : 'text-gray-400'}`}>Was ₦{pkg.originalPrice.toLocaleString()}</span>
+                      )}
+                      <div className="flex items-baseline gap-2">
+                        <span className={`text-4xl font-extrabold tracking-tight ${isFeatured ? 'text-white' : 'text-primary'}`}>₦{pkg.price.toLocaleString()}</span>
+                      </div>
+                      {savingsLabel && (
+                        <span className={`text-sm font-bold px-2 py-1 rounded-md mt-2 ${isFeatured ? 'bg-white/10 text-accent' : 'bg-green-50 text-green-700'}`}>
+                          {savingsLabel}
+                        </span>
+                      )}
+                      <span className="mt-2 inline-block bg-amber-50 text-amber-700 border border-amber-200 text-xs px-2.5 py-1 rounded-full w-fit font-medium">
+                        Pay on Delivery Available
+                      </span>
+                    </div>
+
+                    <p className={`text-sm mb-4 pb-4 border-b grow ${isFeatured ? 'text-white/80 border-white/10' : 'text-text-muted border-gray-100'}`}>
+                      {pkg.description}
+                      {pkg.recommendedFor && <><br /><br /><strong className={isFeatured ? 'text-white' : 'text-gray-800'}>{pkg.recommendedFor}</strong></>}
+                    </p>
+
+                    {pkg.usageNote && (
+                      <div className={`mb-6 flex items-center gap-2 p-3 rounded-xl text-xs font-bold leading-tight ${isFeatured ? 'bg-white/10 text-accent' : 'bg-accent/10 text-primary'}`}>
+                        <Clock className="w-4 h-4 shrink-0" />
+                        <span>{pkg.usageNote}</span>
+                      </div>
+                    )}
+
+                    <ul className="space-y-4 mb-8 text-sm">
+                      <li className="flex items-center gap-3">
+                        <div className={`p-1 rounded-full ${isFeatured ? 'bg-white/10 text-accent' : 'bg-green-50 text-green-500'}`}>
+                          <CheckCircle className="w-4 h-4" />
+                        </div>
+                        <span className={isFeatured ? 'text-white/90' : 'text-gray-600'}>{pkg.containers} Herbal Packs</span>
+                      </li>
+                      {pkg.deliveryText && (
+                        <li className="flex items-center gap-3">
+                          <div className={`p-1 rounded-full ${isFeatured ? 'bg-white/10 text-accent' : 'bg-green-50 text-green-500'}`}>
+                            <CheckCircle className="w-4 h-4" />
+                          </div>
+                          <span className={isFeatured ? 'text-white/90' : 'text-gray-600'}>{pkg.deliveryText}</span>
+                        </li>
+                      )}
+                    </ul>
+
+                    <Button
+                      size="sm"
+                      variant={isFeatured ? 'secondary' : 'outline'}
+                      disabled={loading}
+                      className={isFeatured ? 'w-full shadow-lg shadow-accent/20 text-primary hover:bg-white hover:text-primary transition-colors relative z-10' : 'w-full border-gray-300 relative z-10'}
+                      onClick={() => handlePackageSelect(pkg.id)}
+                    >
+                      {loading ? 'Updating price…' : 'Select Package'}
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
       </div>
@@ -282,16 +193,6 @@ const HomePricingSection: React.FC = () => {
           ))}
         </div>
       </div>
-
-      {modalOpen && (
-        <PackageEditModal
-          pkg={editingPkg}
-          defaultProductId="prostanone"
-          onClose={() => setModalOpen(false)}
-          onSaved={() => { refetch(); setModalOpen(false); }}
-          onDeleted={() => { refetch(); setModalOpen(false); }}
-        />
-      )}
     </section>
   );
 };

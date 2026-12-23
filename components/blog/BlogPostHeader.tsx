@@ -1,10 +1,8 @@
 import React from "react";
-import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Clock, Calendar, Tag, Pencil, Share2, User } from "lucide-react";
+import { Clock, Calendar, Tag, Share2, User } from "lucide-react";
 import { getCategoryColor } from "../../lib/categoryColors";
 import type { BlogPost } from "../../lib/blogData";
-import { useAuth } from "../../context/AuthContext";
 import { useModal } from "../../context/ModalContext";
 
 interface BlogPostHeaderProps {
@@ -12,8 +10,6 @@ interface BlogPostHeaderProps {
 }
 
 const BlogPostHeader: React.FC<BlogPostHeaderProps> = ({ post }) => {
-  const navigate = useNavigate();
-  const { isAdmin } = useAuth();
   const { showShare } = useModal();
 
   return (
@@ -31,26 +27,15 @@ const BlogPostHeader: React.FC<BlogPostHeaderProps> = ({ post }) => {
           {post.category}
         </span>
 
-        <div className="flex items-center gap-2.5">
-          {isAdmin && (
-            <button
-              onClick={() => navigate(`/blog/edit/${post.slug}`)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-primary border border-gray-200 hover:border-primary rounded-lg px-3 py-1.5 transition-colors"
-            >
-              <Pencil className="w-3.5 h-3.5" />
-              Edit
-            </button>
-          )}
-          <button
-            onClick={() =>
-              showShare({ title: post.title, url: window.location.href })
-            }
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-primary border border-gray-200 hover:border-primary rounded-lg px-3 py-1.5 transition-colors"
-          >
-            <Share2 className="w-3.5 h-3.5" />
-            Share
-          </button>
-        </div>
+        <button
+          onClick={() =>
+            showShare({ title: post.title, url: window.location.href })
+          }
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-primary border border-gray-200 hover:border-primary rounded-lg px-3 py-1.5 transition-colors"
+        >
+          <Share2 className="w-3.5 h-3.5" />
+          Share
+        </button>
       </div>
 
       <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-secondary leading-tight mb-5">

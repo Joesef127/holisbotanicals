@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useModal } from '../context/ModalContext';
 import { Tab, TimeRange, ViewMode, Stats, getTimeCutoff } from '../components/admin/adminTypes';
 import { API_BASE } from '../lib/constants';
 
 export function useAdminDashboard() {
   const { adminEmail, logout } = useAuth();
+  const { showAlert } = useModal();
   const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState<Tab>('orders');
@@ -122,9 +124,14 @@ export function useAdminDashboard() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(ids ? { ids } : { clearAll: true }),
       });
-      if (!res.ok) window.alert('Delete failed. Please try again.');
+      if (!res.ok) {
+        await showAlert({ title: 'Delete Failed', message: 'Delete failed. Please try again.' });
+      }
     } catch {
-      window.alert('Delete failed. Please check your connection and try again.');
+      await showAlert({
+        title: 'Connection Error',
+        message: 'Delete failed. Please check your connection and try again.',
+      });
     }
     setSelected(new Set());
     setConfirmClear(null);

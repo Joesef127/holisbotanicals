@@ -15,6 +15,7 @@ interface Admin2FASetupProps {
   onStartSetup: () => void;
   onCancelSetup: () => void;
   showSettings?: boolean;
+  inline?: boolean;
 }
 
 const Admin2FASetup: React.FC<Admin2FASetupProps> = ({
@@ -23,6 +24,7 @@ const Admin2FASetup: React.FC<Admin2FASetupProps> = ({
   onStartSetup,
   onCancelSetup,
   showSettings,
+  inline = false,
 }) => {
   const { adminEmail } = useAuth();
   const setup2FA = useAdmin2FASetup(twoFactorEnabled, twoFactorMethod);
@@ -32,39 +34,8 @@ const Admin2FASetup: React.FC<Admin2FASetupProps> = ({
     onCancelSetup();  
   }; 
 
-  return (
-    <div className="">
-      {/* Backdrop */}
-      <motion.div
-        key="backdrop"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.18 }}
-        className={`fixed inset-0 z-9998 bg-black/50 backdrop-blur-sm ${showSettings ? "block" : "hidden"}`}
-        aria-hidden="true"
-        onClick={handleClose} 
-      />
-
-      {/* Dialog */}
-      <div className="fixed inset-0 z-9999 flex items-center justify-center p-4 pointer-events-none">
-        <motion.div
-          key="dialog"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modal-title"
-          initial={{ opacity: 0, scale: 0.93, y: 12 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.93, y: 12 }}
-          transition={{ duration: 0.2, ease: "easeOut" }}
-          className={`relative pointer-events-auto w-full max-w-lg sm:max-w-xl lg:max-w-2xl bg-white rounded-2xl shadow-2xl overflow-hidden p-4 sm:p-6 md:p-8 ${showSettings ? "block" : "hidden"}`}
-        >
-          <button
-            onClick={handleClose} 
-            className="absolute right-[3%] top-[3%] text-text-muted border border-transparent hover:text-text hover:border-primary rounded-2xl p-1.5 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
+  const innerContent = (
+    <>
 
           {/* STEP 1: Status */}
           {setup2FA.step === "status" && (
@@ -332,6 +303,51 @@ const Admin2FASetup: React.FC<Admin2FASetupProps> = ({
               </p>
             </div>
           )}
+    </>
+  );
+
+  if (inline) {
+    return (
+      <div className="bg-white border border-border rounded-2xl shadow-xs p-6 sm:p-8">
+        {innerContent}
+      </div>
+    );
+  }
+
+  return (
+    <div className="">
+      {/* Backdrop */}
+      <motion.div
+        key="backdrop"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.18 }}
+        className={`fixed inset-0 z-9998 bg-black/50 backdrop-blur-sm ${showSettings ? "block" : "hidden"}`}
+        aria-hidden="true"
+        onClick={handleClose}
+      />
+
+      {/* Dialog */}
+      <div className="fixed inset-0 z-9999 flex items-center justify-center p-4 pointer-events-none">
+        <motion.div
+          key="dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-title"
+          initial={{ opacity: 0, scale: 0.93, y: 12 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.93, y: 12 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
+          className={`relative pointer-events-auto w-full max-w-lg sm:max-w-xl lg:max-w-2xl bg-white rounded-2xl shadow-2xl overflow-hidden p-4 sm:p-6 md:p-8 ${showSettings ? "block" : "hidden"}`}
+        >
+          <button
+            onClick={handleClose}
+            className="absolute right-[3%] top-[3%] text-text-muted border border-transparent hover:text-text hover:border-primary rounded-2xl p-1.5 transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          {innerContent}
         </motion.div>
       </div>
     </div>

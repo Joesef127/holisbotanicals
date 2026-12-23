@@ -10,6 +10,21 @@ const mockSelect = vi.fn();
 const mockInsert = vi.fn();
 const mockUpdate = vi.fn();
 const mockDelete = vi.fn();
+const mockLogAudit = vi.fn().mockResolvedValue(undefined);
+
+vi.mock('../../server/utils/audit', () => ({
+  logAudit: (...args: unknown[]) => mockLogAudit(...args),
+  diffObjects: (before: Record<string, unknown> | null, after: Record<string, unknown> | null, keys: readonly string[]) => {
+    if (!before || !after) return null;
+    const changes: Record<string, { from: unknown; to: unknown }> = {};
+    for (const key of keys) {
+      if (JSON.stringify(before[key] ?? null) !== JSON.stringify(after[key] ?? null)) {
+        changes[key] = { from: before[key] ?? null, to: after[key] ?? null };
+      }
+    }
+    return Object.keys(changes).length > 0 ? changes : null;
+  },
+}));
 
 vi.mock('../../server/db', () => ({
   db: {
@@ -332,7 +347,7 @@ describe('Package Routes Validation and Logic', () => {
 
       const cachedRes = await prostanonePackagesRoute.request('/');
       expect(cachedRes.status).toBe(200);
-      expect(cachedRes.headers.get('Cache-Control')).toContain('s-maxage=30');
+      expect(cachedRes.headers.get('Cache-Control')).toContain('s-maxage=10');
 
       const bypassRes = await prostanonePackagesRoute.request('/?_t=12345');
       expect(bypassRes.status).toBe(200);

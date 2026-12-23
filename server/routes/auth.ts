@@ -25,6 +25,7 @@ import { sendVerificationEmail } from "../utils/email";
 import { sendVerificationSMS } from "../utils/sms";
 import { safeEqual } from "../utils/validation";
 import { rateLimit } from "../middleware/rateLimit";
+import { logAudit } from "../utils/audit";
 
 const MAX_OTP_ATTEMPTS = 5;
 const RESEND_COOLDOWN_MS = 60 * 1000;
@@ -65,11 +66,30 @@ auth.post("/login", loginLimiter, async (c) => {
       .where(eq(admins.email, email.toLowerCase().trim()));
 
     if (!admin) {
+      await logAudit(c, {
+        action: "auth.login.failed",
+        category: "auth",
+        severity: "warning",
+        actorType: "admin",
+        actorId: email.toLowerCase().trim(),
+        entityType: "admin",
+        summary: `Failed login attempt for unknown admin email ${email.toLowerCase().trim()}`,
+      });
       return c.json({ error: "Invalid credentials" }, 401);
     }
 
     const passwordValid = await bcrypt.compare(password, admin.passwordHash);
     if (!passwordValid) {
+      await logAudit(c, {
+        action: "auth.login.failed",
+        category: "auth",
+        severity: "warning",
+        actorType: "admin",
+        actorId: admin.email,
+        entityType: "admin",
+        entityId: String(admin.id),
+        summary: `Failed login attempt (invalid password) for ${admin.email}`,
+      });
       return c.json({ error: "Invalid credentials" }, 401);
     }
 
@@ -82,6 +102,16 @@ auth.post("/login", loginLimiter, async (c) => {
       );
 
       setAdminTokenCookie(c, token);
+      await logAudit(c, {
+        action: "auth.login.success",
+        category: "auth",
+        actorType: "admin",
+        actorId: admin.email,
+        entityType: "admin",
+        entityId: String(admin.id),
+        summary: `Admin signed in: ${admin.email}`,
+        metadata: { twoFactorEnabled: false },
+      });
 
       return c.json({
         success: true,
@@ -112,6 +142,16 @@ auth.post("/login", loginLimiter, async (c) => {
       );
 
       setAdminTokenCookie(c, token);
+      await logAudit(c, {
+        action: "auth.login.success",
+        category: "auth",
+        actorType: "admin",
+        actorId: admin.email,
+        entityType: "admin",
+        entityId: String(admin.id),
+        summary: `Admin signed in via trusted device: ${admin.email}`,
+        metadata: { trustedDevice: true, twoFactorMethod: admin.twoFactorMethod },
+      });
 
       return c.json({
         success: true,
@@ -157,6 +197,17 @@ auth.post("/login", loginLimiter, async (c) => {
     }
 
     if (!sendSuccess) {
+      await logAudit(c, {
+        action: "auth.login.failed",
+        category: "auth",
+        severity: "warning",
+        actorType: "admin",
+        actorId: admin.email,
+        entityType: "admin",
+        entityId: String(admin.id),
+        summary: `Failed to send 2FA verification code via ${admin.twoFactorMethod} for ${admin.email}`,
+        metadata: { method: admin.twoFactorMethod },
+      });
       return c.json(
         {
           error: `Failed to send verification code via ${admin.twoFactorMethod}. Please try again.`,
@@ -164,6 +215,17 @@ auth.post("/login", loginLimiter, async (c) => {
         500,
       );
     }
+
+    await logAudit(c, {
+      action: "auth.login.2fa_sent",
+      category: "auth",
+      actorType: "admin",
+      actorId: admin.email,
+      entityType: "admin",
+      entityId: String(admin.id),
+      summary: `Sent 2FA login verification code via ${admin.twoFactorMethod} to ${admin.email}`,
+      metadata: { method: admin.twoFactorMethod },
+    });
 
     return c.json({
       pendingVerification: true,
@@ -258,6 +320,17 @@ auth.post("/verify-token", verifyLimiter, async (c) => {
             loginChallengeExpiresAt: null,
           })
           .where(eq(admins.id, admin.id));
+        await logAudit(c, {
+          action: "auth.2fa.locked_out",
+          category: "auth",
+          severity: "critical",
+          actorType: "admin",
+          actorId: admin.email,
+          entityType: "admin",
+          entityId: String(admin.id),
+          summary: `Admin 2FA locked out after ${attempts} failed attempts: ${admin.email}`,
+          metadata: { attempts },
+        });
         return c.json(
           { error: "Too many failed attempts. Please log in again." },
           429,
@@ -267,6 +340,17 @@ auth.post("/verify-token", verifyLimiter, async (c) => {
         .update(admins)
         .set({ failedOtpAttempts: attempts })
         .where(eq(admins.id, admin.id));
+      await logAudit(c, {
+        action: "auth.2fa.failed",
+        category: "auth",
+        severity: "warning",
+        actorType: "admin",
+        actorId: admin.email,
+        entityType: "admin",
+        entityId: String(admin.id),
+        summary: `Invalid 2FA verification attempt (${attempts}/${MAX_OTP_ATTEMPTS}) for ${admin.email}`,
+        metadata: { attempts },
+      });
       return c.json({ error: "Invalid verification token" }, 401);
     }
 
@@ -295,6 +379,20 @@ auth.post("/verify-token", verifyLimiter, async (c) => {
       const trustCookie = createTrustDeviceCookie(admin.id);
       setTrustDeviceCookie(c, trustCookie);
     }
+
+    await logAudit(c, {
+      action: "auth.2fa.verified",
+      category: "auth",
+      actorType: "admin",
+      actorId: admin.email,
+      entityType: "admin",
+      entityId: String(admin.id),
+      summary: `Admin verified 2FA and signed in: ${admin.email}`,
+      metadata: {
+        method: admin.twoFactorMethod,
+        trustThisDevice: Boolean(trustThisDevice),
+      },
+    });
 
     return c.json({
       success: true,
@@ -374,6 +472,17 @@ auth.post("/resend-code", resendLimiter, async (c) => {
     } else if (admin.twoFactorMethod === "sms" && admin.phone) {
       await sendVerificationSMS(admin.phone, verificationCode, expiresAt);
     }
+
+    await logAudit(c, {
+      action: "auth.2fa.resend",
+      category: "auth",
+      actorType: "admin",
+      actorId: admin.email,
+      entityType: "admin",
+      entityId: String(admin.id),
+      summary: `Resent 2FA verification code via ${admin.twoFactorMethod} for ${admin.email}`,
+      metadata: { method: admin.twoFactorMethod },
+    });
 
     return c.json({ success: true });
   } catch (err) {
@@ -460,6 +569,17 @@ auth.post("/setup-2fa", requireAdmin, async (c) => {
       );
     }
 
+    await logAudit(c, {
+      action: "auth.2fa.setup_started",
+      category: "auth",
+      actorType: "admin",
+      actorId: admin.email,
+      entityType: "admin",
+      entityId: String(admin.adminId),
+      summary: `Started 2FA setup (${method}) for ${admin.email}`,
+      metadata: { method },
+    });
+
     return c.json({
       success: true,
       pendingConfirmation: true,
@@ -515,6 +635,17 @@ auth.post("/confirm-2fa", requireAdmin, async (c) => {
       })
       .where(eq(admins.id, admin.adminId));
 
+    await logAudit(c, {
+      action: "auth.2fa.activated",
+      category: "auth",
+      actorType: "admin",
+      actorId: row.email,
+      entityType: "admin",
+      entityId: String(row.id),
+      summary: `Activated 2FA (${row.pendingTwoFactorMethod}) for ${row.email}`,
+      metadata: { method: row.pendingTwoFactorMethod },
+    });
+
     return c.json({
       success: true,
       message: `Two-factor authentication has been activated via ${row.pendingTwoFactorMethod}.`,
@@ -543,8 +674,29 @@ auth.get("/me", requireAdmin, async (c) => {
 });
 
 // POST /api/auth/logout
-auth.post("/logout", (c) => {
+auth.post("/logout", async (c) => {
+  let actorEmail: string | null = null;
+  try {
+    const authHeader = c.req.header("Authorization");
+    const cookieMatch = c.req.header("Cookie")?.match(/(?:^|;\s*)admin_token=([^;]+)/);
+    const token = authHeader?.startsWith("Bearer ")
+      ? authHeader.slice(7)
+      : cookieMatch?.[1];
+    if (token) {
+      const decoded = jwt.verify(token, jwtSecret) as { email?: string };
+      actorEmail = decoded?.email ?? null;
+    }
+  } catch {
+    /* ignore expired/invalid token on logout */
+  }
   clearAdminTokenCookie(c);
+  await logAudit(c, {
+    action: "auth.logout",
+    category: "auth",
+    actorType: "admin",
+    actorId: actorEmail,
+    summary: actorEmail ? `Admin signed out: ${actorEmail}` : "Admin signed out",
+  });
   // trust_device_token intentionally NOT cleared — persists for 7 days across sessions
   return c.json({ success: true });
 });

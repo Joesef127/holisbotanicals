@@ -220,7 +220,8 @@ const Navbar: React.FC = () => {
             ))}
             {isAdmin && (
               <Link
-                to="/admin/profile"
+                to="/admin"
+                title="Admin Dashboard"
                 className={`py-1.5 px-2 rounded-lg transition-colors
                   ${isAddedPage
                     ? "text-white hover:bg-white hover:text-primary"
@@ -354,7 +355,8 @@ const Navbar: React.FC = () => {
           <div className="md:hidden flex items-center gap-4 z-50">
             {isAdmin && (
               <Link
-                to="/admin/profile"
+                to="/admin"
+                title="Admin Dashboard"
                 className={`py-1.5 px-2 rounded-lg transition-colors
                   ${isAddedPage
                     ? isOpen ? "text-primary hover:bg-primary hover:text-white" : "text-white hover:bg-white hover:text-primary"

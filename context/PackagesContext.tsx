@@ -1,6 +1,7 @@
-import React, { createContext, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { API_BASE } from '../lib/constants';
 import type { ProductPackage } from '../types';
+import { subscribeContentChange } from '../utils/contentSync';
 
 export type ProductId = 'prostanone' | 'menoset';
 
@@ -25,6 +26,8 @@ const INITIAL_STATE: ProductPackagesState = {
   error: null,
 };
 
+const VISIBILITY_REVALIDATE_MS = 15_000;
+
 export const PackagesContext = createContext<PackagesContextValue | null>(null);
 
 export async function fetchProductPackages(
@@ -46,12 +49,16 @@ export async function fetchProductPackages(
 export const PackagesProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [prostanone, setProstanone] = useState<ProductPackagesState>(INITIAL_STATE);
   const [menoset, setMenoset] = useState<ProductPackagesState>(INITIAL_STATE);
+  const lastFetchedRef = useRef<number>(0);
 
-  const loadProduct = useCallback(async (productId: ProductId, bustCache = false) => {
+  const loadProduct = useCallback(async (productId: ProductId, bustCache = false, silent = false) => {
     const setState = productId === 'menoset' ? setMenoset : setProstanone;
-    setState((prev) => ({ ...prev, loading: true, error: null }));
+    if (!silent) {
+      setState((prev) => ({ ...prev, loading: true, error: null }));
+    }
     try {
       const rows = await fetchProductPackages(productId, bustCache);
+      lastFetchedRef.current = Date.now();
       setState({ packages: rows, loading: false, error: null });
     } catch (err) {
       const message =
@@ -59,7 +66,7 @@ export const PackagesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setState((prev) => ({
         packages: prev.packages,
         loading: false,
-        error: message,
+        error: silent && prev.packages.length > 0 ? prev.error : message,
       }));
     }
   }, []);
@@ -67,6 +74,31 @@ export const PackagesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   useEffect(() => {
     void loadProduct('prostanone', false);
     void loadProduct('menoset', false);
+  }, [loadProduct]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeContentChange((event) => {
+      if (event.resource !== 'packages') return;
+      if (event.productId) {
+        void loadProduct(event.productId, true, true);
+      } else {
+        void loadProduct('prostanone', true, true);
+        void loadProduct('menoset', true, true);
+      }
+    });
+
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - lastFetchedRef.current < VISIBILITY_REVALIDATE_MS) return;
+      void loadProduct('prostanone', true, true);
+      void loadProduct('menoset', true, true);
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      unsubscribe();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [loadProduct]);
 
   const refetch = useCallback(

@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 import crypto from "crypto";
 import { safeEqual } from "../utils/validation";
 import { cookieSameSite, getAllowedOrigins } from "../config";
+import { logAudit } from "../utils/audit";
 
 export interface AdminPayload {
   adminId: number;
@@ -86,6 +87,16 @@ export async function requireAdmin(c: Context<AdminEnv>, next: Next) {
   if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
     const origin = c.req.header("Origin");
     if (origin && !getAllowedOrigins().includes(origin) && new URL(c.req.url).origin !== origin) {
+      await logAudit(c, {
+        action: "auth.unauthorized_access",
+        category: "auth",
+        severity: "warning",
+        actorType: "system",
+        entityType: "endpoint",
+        entityId: `${c.req.method} ${c.req.path}`,
+        summary: `Blocked admin request from forbidden origin: ${origin}`,
+        metadata: { origin, method: c.req.method, path: c.req.path },
+      });
       return c.json({ error: "Forbidden origin" }, 403);
     }
   }
@@ -93,6 +104,16 @@ export async function requireAdmin(c: Context<AdminEnv>, next: Next) {
   const payload = verifyJWT(token);
   if (!payload) {
     console.warn("requireAdmin: invalid or expired token", { ip: c.req.header("x-real-ip") });
+    await logAudit(c, {
+      action: "auth.unauthorized_access",
+      category: "auth",
+      severity: "warning",
+      actorType: "system",
+      entityType: "endpoint",
+      entityId: `${c.req.method} ${c.req.path}`,
+      summary: `Rejected invalid or expired session on ${c.req.method} ${c.req.path}`,
+      metadata: { method: c.req.method, path: c.req.path },
+    });
     return c.json({ error: "Invalid or expired session" }, 401);
   }
 

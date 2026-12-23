@@ -4,6 +4,12 @@ import { prostanonePackages } from '../db/schema';
 import { eq } from 'drizzle-orm';
 import { requireAdmin } from '../middleware/auth';
 import { generatePackageId } from '../utils/packageId';
+import { diffObjects, logAudit } from '../utils/audit';
+
+const AUDIT_KEYS = [
+  'name', 'containers', 'price', 'originalPrice', 'description',
+  'subtitle', 'savingsText', 'deliveryText', 'usageNote', 'badge', 'recommendedFor',
+] as const;
 
 const prostanonePackagesRoute = new Hono();
 
@@ -23,7 +29,7 @@ prostanonePackagesRoute.get('/', async (c) => {
     'Cache-Control',
     c.req.query('_t')
       ? 'no-store'
-      : 'public, max-age=0, s-maxage=30, stale-while-revalidate=60',
+      : 'public, max-age=0, s-maxage=10, stale-while-revalidate=30',
   );
   return c.json(mapped);
 });
@@ -91,6 +97,16 @@ prostanonePackagesRoute.post('/', requireAdmin, async (c) => {
       recommendedFor: body.recommendedFor?.trim() || null,
     })
     .returning();
+
+  await logAudit(c, {
+    action: 'package.created',
+    category: 'package',
+    actorType: 'admin',
+    entityType: 'prostanone_package',
+    entityId: inserted[0].id,
+    summary: `Created Prostanone package "${inserted[0].name}" (₦${inserted[0].price.toLocaleString('en-NG')})`,
+    metadata: { productId: 'prostanone', name: inserted[0].name, price: inserted[0].price, containers: inserted[0].containers },
+  });
 
   return c.json({ ...inserted[0], productId: 'prostanone' }, 201);
 });
@@ -164,6 +180,17 @@ prostanonePackagesRoute.put('/:id', requireAdmin, async (c) => {
   if (body.recommendedFor !== undefined) allowedFields.recommendedFor = body.recommendedFor?.trim() || null;
   allowedFields.updatedAt = new Date();
 
+  let before: Record<string, unknown> | null = null;
+  try {
+    const [existing] = await db
+      .select()
+      .from(prostanonePackages)
+      .where(eq(prostanonePackages.id, id));
+    before = (existing as unknown as Record<string, unknown>) ?? null;
+  } catch {
+    before = null;
+  }
+
   const updated = await db
     .update(prostanonePackages)
     .set(allowedFields)
@@ -173,6 +200,20 @@ prostanonePackagesRoute.put('/:id', requireAdmin, async (c) => {
   if (updated.length === 0) {
     return c.json({ error: 'Package not found' }, 404);
   }
+
+  const changes = diffObjects(before, updated[0] as unknown as Record<string, unknown>, AUDIT_KEYS);
+  const priceChanged = changes?.price
+    ? ` (price: ₦${Number(changes.price.from).toLocaleString('en-NG')} → ₦${Number(changes.price.to).toLocaleString('en-NG')})`
+    : '';
+  await logAudit(c, {
+    action: 'package.updated',
+    category: 'package',
+    actorType: 'admin',
+    entityType: 'prostanone_package',
+    entityId: id,
+    summary: `Updated Prostanone package "${updated[0].name}"${priceChanged}`,
+    metadata: { productId: 'prostanone', changes },
+  });
 
   return c.json({ ...updated[0], productId: 'prostanone' });
 });
@@ -188,6 +229,16 @@ prostanonePackagesRoute.delete('/:id', requireAdmin, async (c) => {
     .returning();
 
   if (deleted.length === 0) return c.json({ error: 'Package not found' }, 404);
+  await logAudit(c, {
+    action: 'package.deleted',
+    category: 'package',
+    severity: 'warning',
+    actorType: 'admin',
+    entityType: 'prostanone_package',
+    entityId: id,
+    summary: `Deleted Prostanone package "${deleted[0].name}" (₦${deleted[0].price.toLocaleString('en-NG')})`,
+    metadata: { productId: 'prostanone', deleted: { name: deleted[0].name, price: deleted[0].price } },
+  });
   return c.json({ success: true });
 });
 
