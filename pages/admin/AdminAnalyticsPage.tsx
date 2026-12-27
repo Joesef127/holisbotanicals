@@ -10,6 +10,7 @@ import AdminTabs from '../../components/admin/AdminTabs';
 import AdminControlsBar from '../../components/admin/AdminControlsBar';
 import AdminConfirmBanner from '../../components/admin/AdminConfirmBanner';
 import AdminDataView from '../../components/admin/AdminDataView';
+import AdminPagination from '../../components/admin/AdminPagination';
 import AdminSkeleton from '../../components/skeleton-loaders/admin/AdminSkeleton';
 import {
   AnalyticsRange,
@@ -230,19 +231,27 @@ const AdminAnalyticsPage: React.FC = () => {
       <AdminDataView
         loading={dash.loading}
         rows={dash.rows}
-        filteredRows={dash.filteredRows}
+        filteredRows={dash.paginatedRows}
         viewMode={dash.viewMode}
         selected={dash.selected}
         allSelected={dash.allSelected}
+        startIndex={dash.startIndex}
         onToggleSelect={dash.toggleSelect}
         onToggleSelectAll={dash.toggleSelectAll}
       />
 
-      {dash.filteredRows.length > 0 && (
-        <p className="mt-4 text-xs text-text-muted text-right">
-          Showing {dash.filteredRows.length} of {dash.rows.length} records
-          {dash.selected.size > 0 && ` · ${dash.selected.size} selected`}
-        </p>
+      {!dash.loading && (
+        <AdminPagination
+          page={dash.page}
+          totalPages={dash.totalPages}
+          totalItems={dash.filteredRows.length}
+          totalUnfiltered={dash.rows.length}
+          pageSize={dash.pageSize}
+          selectedCount={dash.selected.size}
+          itemLabel="records"
+          onPageChange={dash.setPage}
+          onPageSizeChange={dash.setPageSize}
+        />
       )}
     </div>
   );

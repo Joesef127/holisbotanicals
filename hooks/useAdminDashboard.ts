@@ -2,7 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useModal } from '../context/ModalContext';
-import { Tab, TimeRange, ViewMode, Stats, getTimeCutoff } from '../components/admin/adminTypes';
+import {
+  Tab,
+  TimeRange,
+  ViewMode,
+  Stats,
+  DEFAULT_PAGE_SIZE,
+  getTimeCutoff,
+} from '../components/admin/adminTypes';
 import { API_BASE } from '../lib/constants';
 
 export function useAdminDashboard() {
@@ -26,6 +33,8 @@ export function useAdminDashboard() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [confirmClear, setConfirmClear] = useState<'all' | 'selected' | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
   const fetchStats = useCallback(() => {
     fetch(`${API_BASE}/api/stats`, {
@@ -66,6 +75,11 @@ export function useAdminDashboard() {
     setSelected(new Set());
   }, [activeTab, fetchTab]);
 
+  // Reset pagination when tab, filters, or page size change
+  useEffect(() => {
+    setPage(1);
+  }, [activeTab, search, timeRange, pageSize]);
+
   // Adjust view mode on window resize
   useEffect(() => {
     const handleResize = () => {
@@ -96,14 +110,21 @@ export function useAdminDashboard() {
     if (search.trim()) {
       const q = search.toLowerCase();
       result = result.filter((row) =>
-        Object.values(row).some((v) => v != null && String(v).toLowerCase().includes(q)),
+        Object.entries(row)
+          .filter(([key]) => key !== 'id')
+          .some(([, v]) => v != null && String(v).toLowerCase().includes(q)),
       );
     }
     return result;
   })();
 
-  const allIds = filteredRows.map((r) => r.id as number).filter(Boolean);
-  const allSelected = allIds.length > 0 && allIds.every((id) => selected.has(id));
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const startIndex = (currentPage - 1) * pageSize;
+  const paginatedRows = filteredRows.slice(startIndex, startIndex + pageSize);
+
+  const pageIds = paginatedRows.map((r) => r.id as number).filter((id) => id != null);
+  const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
 
   const toggleSelect = (id: number) =>
     setSelected((prev) => {
@@ -113,7 +134,15 @@ export function useAdminDashboard() {
     });
 
   const toggleSelectAll = () =>
-    setSelected(allSelected ? new Set() : new Set(allIds));
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (allSelected) {
+        pageIds.forEach((id) => next.delete(id));
+      } else {
+        pageIds.forEach((id) => next.add(id));
+      }
+      return next;
+    });
 
   const doDelete = async (ids?: number[]) => {
     setDeleting(true);
@@ -169,6 +198,13 @@ export function useAdminDashboard() {
     deleting,
     rows,
     filteredRows,
+    paginatedRows,
+    page: currentPage,
+    setPage,
+    pageSize,
+    setPageSize,
+    totalPages,
+    startIndex,
     allSelected,
     toggleSelect,
     toggleSelectAll,

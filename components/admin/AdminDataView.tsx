@@ -10,13 +10,14 @@ interface AdminDataViewProps {
   viewMode: ViewMode;
   selected: Set<number>;
   allSelected: boolean;
+  startIndex?: number;
   onToggleSelect: (id: number) => void;
   onToggleSelectAll: () => void;
 }
 
 const AdminDataView: React.FC<AdminDataViewProps> = ({
   loading, rows, filteredRows, viewMode,
-  selected, allSelected, onToggleSelect, onToggleSelectAll,
+  selected, allSelected, startIndex = 0, onToggleSelect, onToggleSelectAll,
 }) => {
   if (loading) {
     return (
@@ -40,6 +41,7 @@ const AdminDataView: React.FC<AdminDataViewProps> = ({
         rows={filteredRows}
         selected={selected}
         allSelected={allSelected}
+        startIndex={startIndex}
         onToggleSelect={onToggleSelect}
         onToggleSelectAll={onToggleSelectAll}
       />
@@ -50,6 +52,7 @@ const AdminDataView: React.FC<AdminDataViewProps> = ({
     <AdminCardView
       rows={filteredRows}
       selected={selected}
+      startIndex={startIndex}
       onToggleSelect={onToggleSelect}
     />
   );

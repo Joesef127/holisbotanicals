@@ -9,10 +9,11 @@ import SubscriberCard  from './ui/SubscriberCard';
 interface AdminCardViewProps {
   rows: Record<string, unknown>[];
   selected: Set<number>;
+  startIndex?: number;
   onToggleSelect: (id: number) => void;
 }
 
-const AdminCardView: React.FC<AdminCardViewProps> = ({ rows, selected, onToggleSelect }) => (
+const AdminCardView: React.FC<AdminCardViewProps> = ({ rows, selected, startIndex = 0, onToggleSelect }) => (
   <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
     {rows.map((row, i) => {
       const id = row.id as number;
@@ -22,7 +23,7 @@ const AdminCardView: React.FC<AdminCardViewProps> = ({ rows, selected, onToggleS
 
       return (
         <div
-          key={i}
+          key={id ?? startIndex + i}
           onClick={() => onToggleSelect(id)}
           className={`relative bg-surface border rounded-2xl p-4 cursor-pointer transition-all duration-150 flex flex-col gap-0 ${
             isSelected
@@ -52,7 +53,7 @@ const AdminCardView: React.FC<AdminCardViewProps> = ({ rows, selected, onToggleS
           {/* footer */}
           <div className="flex items-center justify-between mt-3 pt-3 border-t border-border">
             <span className="flex items-center gap-1 text-[11px] text-text-light">
-              <Hash className="w-3 h-3" />{id}
+              <Hash className="w-3 h-3" />{startIndex + i + 1}
             </span>
             <span className="flex items-center gap-1 text-[11px] text-text-light">
               <CalendarDays className="w-3 h-3" />{formatDate(createdAt)}

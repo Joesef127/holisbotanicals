@@ -5,20 +5,19 @@ import {
   Download,
   ChevronDown,
   ChevronUp,
-  ChevronLeft,
-  ChevronRight,
   ScrollText,
   Info,
   AlertTriangle,
   ShieldAlert,
   ArrowRight,
   Monitor,
-  Globe,
   Tag,
 } from 'lucide-react';
 import { useSeoMeta } from '../../hooks/useSeoMeta';
 import { API_BASE } from '../../lib/constants';
 import { formatDeviceSummary } from '../../utils/deviceSummary';
+import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '../../components/admin/adminTypes';
+import AdminPagination from '../../components/admin/AdminPagination';
 import Button from '../../components/Button';
 import Skeleton from '../../components/skeleton-loaders/Skeleton';
 
@@ -33,7 +32,6 @@ interface AuditLogEntry {
   entityId: string | null;
   summary: string;
   metadata: Record<string, unknown> | null;
-  ipAddress: string | null;
   userAgent: string | null;
   createdAt: string;
 }
@@ -286,7 +284,7 @@ const AdminAuditLogsPage: React.FC = () => {
     items: [],
     total: 0,
     page: 1,
-    limit: 30,
+    limit: DEFAULT_PAGE_SIZE,
     totalPages: 1,
   });
   const [loading, setLoading] = useState(true);
@@ -297,6 +295,7 @@ const AdminAuditLogsPage: React.FC = () => {
   const [severity, setSeverity] = useState('all');
   const [range, setRange] = useState('7d');
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState<number>(DEFAULT_PAGE_SIZE);
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
   const loadLogs = useCallback(async () => {
@@ -304,7 +303,7 @@ const AdminAuditLogsPage: React.FC = () => {
     setError(null);
     const params = new URLSearchParams({
       page: String(page),
-      limit: '30',
+      limit: String(limit),
     });
     if (category !== 'all') params.set('category', category);
     if (severity !== 'all') params.set('severity', severity);
@@ -325,7 +324,7 @@ const AdminAuditLogsPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [page, category, severity, search, range]);
+  }, [page, limit, category, severity, search, range]);
 
   useEffect(() => {
     void loadLogs();
@@ -334,7 +333,7 @@ const AdminAuditLogsPage: React.FC = () => {
   const exportCsv = () => {
     const headers = [
       'ID', 'Timestamp', 'Severity', 'Category', 'Action',
-      'Actor Type', 'Actor', 'Entity Type', 'Entity ID', 'Summary', 'IP Address',
+      'Actor Type', 'Actor', 'Entity Type', 'Entity ID', 'Summary',
     ];
     const rows = data.items.map((item) =>
       [
@@ -348,7 +347,6 @@ const AdminAuditLogsPage: React.FC = () => {
         item.entityType ?? '',
         item.entityId ?? '',
         item.summary,
-        item.ipAddress ?? '',
       ]
         .map(escapeCsvCell)
         .join(','),
@@ -508,7 +506,6 @@ const AdminAuditLogsPage: React.FC = () => {
                       {' · '}
                       <span>{entry.actorType}</span>
                       {entry.actorId ? ` (${entry.actorId})` : ''}
-                      {entry.ipAddress ? ` · ${entry.ipAddress}` : ''}
                     </p>
                   </div>
 
@@ -534,7 +531,7 @@ const AdminAuditLogsPage: React.FC = () => {
                   return (
                     <div className="px-4 sm:px-5 pb-4 pt-3 bg-background/60 border-t border-border/60 text-xs space-y-4">
                       {/* Context strip */}
-                      <div className="grid sm:grid-cols-3 gap-3 bg-white border border-border rounded-xl p-3">
+                      <div className="grid sm:grid-cols-2 gap-3 bg-white border border-border rounded-xl p-3">
                         <div className="flex items-start gap-2 min-w-0">
                           <Tag className="w-3.5 h-3.5 text-text-muted shrink-0 mt-0.5" />
                           <div className="min-w-0">
@@ -544,18 +541,6 @@ const AdminAuditLogsPage: React.FC = () => {
                             <p className="text-text font-medium truncate">
                               {entityLabel}
                               {entry.entityId ? ` · ${entry.entityId}` : ''}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-start gap-2 min-w-0">
-                          <Globe className="w-3.5 h-3.5 text-text-muted shrink-0 mt-0.5" />
-                          <div className="min-w-0">
-                            <p className="text-[10px] uppercase tracking-wider font-semibold text-text-muted">
-                              IP Address
-                            </p>
-                            <p className="text-text font-medium truncate">
-                              {entry.ipAddress ?? 'Not recorded'}
                             </p>
                           </div>
                         </div>
@@ -645,32 +630,23 @@ const AdminAuditLogsPage: React.FC = () => {
       )}
 
       {/* Pagination */}
-      {data.total > 0 && (
-        <div className="mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-text-muted">
-          <span>
-            Showing page <strong className="text-text">{data.page}</strong> of{' '}
-            <strong className="text-text">{data.totalPages}</strong> ({data.total.toLocaleString()} total events)
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-border bg-white hover:border-primary/40 disabled:opacity-40"
-            >
-              <ChevronLeft className="w-4 h-4" /> Prev
-            </button>
-            <button
-              type="button"
-              disabled={page >= data.totalPages}
-              onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-border bg-white hover:border-primary/40 disabled:opacity-40"
-            >
-              Next <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
+      <AdminPagination
+        page={data.page}
+        totalPages={data.totalPages}
+        totalItems={data.total}
+        pageSize={limit}
+        pageSizeOptions={PAGE_SIZE_OPTIONS}
+        itemLabel="events"
+        onPageChange={(nextPage) => {
+          setExpandedId(null);
+          setPage(nextPage);
+        }}
+        onPageSizeChange={(nextLimit) => {
+          setExpandedId(null);
+          setPage(1);
+          setLimit(nextLimit);
+        }}
+      />
     </div>
   );
 };

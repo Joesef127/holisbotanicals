@@ -2,6 +2,9 @@ export type Tab = 'orders' | 'distributors' | 'subscribers' | 'contacts';
 export type TimeRange = '1h' | '12h' | 'today' | '3d' | '7d' | '30d' | '365d' | 'all';
 export type ViewMode = 'table' | 'cards';
 
+export const DEFAULT_PAGE_SIZE = 10;
+export const PAGE_SIZE_OPTIONS = [10, 25, 50, 100] as const;
+
 export interface Stats {
   orders: number;
   paidOrders: number;
