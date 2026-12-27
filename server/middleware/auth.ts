@@ -8,6 +8,7 @@ import { admins, adminSessions } from "../db/schema";
 import { safeEqual } from "../utils/validation";
 import { cookieSameSite, getAllowedOrigins } from "../config";
 import { logAudit } from "../utils/audit";
+import { hashClientIp } from "../utils/ipHash";
 
 export interface AdminPayload {
   adminId: number;
@@ -84,17 +85,14 @@ export async function createAdminSession(
 ): Promise<string | undefined> {
   try {
     const id = crypto.randomBytes(24).toString("hex");
-    const ipAddress =
-      c.req.header("x-real-ip") ??
-      c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ??
-      null;
+    const ipAddress = hashClientIp(c);
     const userAgent = c.req.header("user-agent") ?? null;
     const expiresAt = new Date(Date.now() + SEVEN_DAYS_MS);
 
     await db.insert(adminSessions).values({
       id,
       adminId,
-      ipAddress: ipAddress ? ipAddress.slice(0, 64) : null,
+      ipAddress,
       userAgent: userAgent ? userAgent.slice(0, 500) : null,
       isTrusted,
       expiresAt,
@@ -116,7 +114,7 @@ export async function requireAdmin(c: Context<AdminEnv>, next: Next) {
     : getCookie(c, "admin_token");
 
   if (!token) {
-    console.warn("requireAdmin: no token presented", { ip: c.req.header("x-real-ip") });
+    console.warn("requireAdmin: no token presented", { ipHash: hashClientIp(c) });
     return c.json({ error: "Unauthorized" }, 401);
   }
 
@@ -140,7 +138,7 @@ export async function requireAdmin(c: Context<AdminEnv>, next: Next) {
 
   const payload = verifyJWT(token);
   if (!payload) {
-    console.warn("requireAdmin: invalid or expired token", { ip: c.req.header("x-real-ip") });
+    console.warn("requireAdmin: invalid or expired token", { ipHash: hashClientIp(c) });
     await logAudit(c, {
       action: "auth.unauthorized_access",
       category: "auth",

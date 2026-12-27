@@ -820,7 +820,6 @@ auth.get("/sessions", requireAdmin, async (c) => {
     currentDeviceTrusted: isTrustedDevice(c, adminPayload.adminId),
     sessions: rows.map((s) => ({
       id: s.id,
-      ipAddress: s.ipAddress,
       userAgent: s.userAgent,
       isTrusted: s.isTrusted,
       createdAt: s.createdAt,

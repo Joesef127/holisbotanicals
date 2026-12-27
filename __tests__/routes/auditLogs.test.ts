@@ -84,7 +84,42 @@ describe('Audit log helpers and API', () => {
     spy.mockRestore();
   });
 
-  it('GET /api/audit-logs returns paginated results and supports no DELETE/PUT endpoints', async () => {
+  it('logAudit stores a keyed HMAC hash instead of the raw IP address', async () => {
+    let insertedRow: Record<string, unknown> | null = null;
+    mockInsert.mockImplementationOnce(() => ({
+      values: (row: Record<string, unknown>) => {
+        insertedRow = row;
+        return Promise.resolve();
+      },
+    }));
+
+    const fakeContext = {
+      req: {
+        header: (name: string) => {
+          const lower = name.toLowerCase();
+          if (lower === 'x-forwarded-for') return '203.0.113.42, 10.0.0.1';
+          if (lower === 'user-agent') return 'Vitest Browser';
+          return undefined;
+        },
+      },
+    } as unknown as Parameters<typeof logAudit>[0];
+
+    await logAudit(fakeContext, {
+      action: 'auth.login',
+      category: 'auth',
+      actorType: 'admin',
+      actorId: 'admin@test.com',
+      summary: 'Admin login',
+    });
+
+    expect(insertedRow).not.toBeNull();
+    const storedIp = (insertedRow as unknown as Record<string, unknown>).ipAddress;
+    expect(typeof storedIp).toBe('string');
+    expect(storedIp).toMatch(/^[a-f0-9]{64}$/);
+    expect(storedIp).not.toContain('203.0.113.42');
+  });
+
+  it('GET /api/audit-logs omits ipAddress from returned items and supports no DELETE/PUT endpoints', async () => {
     const fakeRows = [
       {
         id: 1,
@@ -94,6 +129,7 @@ describe('Audit log helpers and API', () => {
         actorType: 'admin',
         actorId: 'admin@test.com',
         summary: 'Updated price',
+        ipAddress: 'should-be-stripped',
         createdAt: new Date().toISOString(),
       },
     ];
@@ -122,10 +158,47 @@ describe('Audit log helpers and API', () => {
     expect(json.total).toBe(1);
     expect(json.page).toBe(1);
     expect(json.items).toHaveLength(1);
+    expect('ipAddress' in json.items[0]).toBe(false);
 
     const delRes = await auditLogsRoute.request('/1', { method: 'DELETE' });
     expect(delRes.status).toBe(404);
     const putRes = await auditLogsRoute.request('/1', { method: 'PUT' });
     expect(putRes.status).toBe(404);
+  });
+
+  it('GET /api/audit-logs/export omits IP Address column and values from CSV', async () => {
+    const fakeRows = [
+      {
+        id: 7,
+        action: 'auth.login',
+        category: 'auth',
+        severity: 'info',
+        actorType: 'admin',
+        actorId: 'admin@test.com',
+        entityType: 'session',
+        entityId: 'sess-7',
+        summary: 'Admin signed in',
+        ipAddress: '203.0.113.99',
+        createdAt: new Date('2026-12-27T10:00:00.000Z'),
+      },
+    ];
+
+    mockSelect.mockReturnValueOnce({
+      from: () => ({
+        where: () => ({
+          orderBy: () => ({
+            limit: () => Promise.resolve(fakeRows),
+          }),
+        }),
+      }),
+    });
+
+    const res = await auditLogsRoute.request('/export');
+    expect(res.status).toBe(200);
+    const csv = await res.text();
+    const [header, row] = csv.split('\n');
+    expect(header).not.toContain('IP Address');
+    expect(row).toContain('Admin signed in');
+    expect(row).not.toContain('203.0.113.99');
   });
 });
