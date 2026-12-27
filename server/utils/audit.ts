@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 import { db } from '../db';
 import { auditLogs } from '../db/schema';
-import { clientIp } from '../middleware/rateLimit';
+import { hashClientIp } from './ipHash';
 
 export type AuditCategory =
   | 'auth'
@@ -103,7 +103,7 @@ export async function logAudit(
           ? (adminPayload?.email ?? null)
           : null;
 
-    const ipAddress = c ? clientIp(c).slice(0, 64) : null;
+    const ipAddress = hashClientIp(c);
     const userAgent = c?.req?.header('user-agent')?.slice(0, 500) ?? null;
 
     await db.insert(auditLogs).values({

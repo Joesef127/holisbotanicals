@@ -46,7 +46,9 @@ export function useAdminLogin(): UseAdminLoginResult {
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (twoFA.loading) return;
     twoFA.setError(null);
+    twoFA.setLoading(true);
 
     try {
       const result = await login(email, password);
@@ -69,6 +71,8 @@ export function useAdminLogin(): UseAdminLoginResult {
     } catch (err) {
       console.error('Login error:', err);
       twoFA.setError('Network error. Please try again.');
+    } finally {
+      twoFA.setLoading(false);
     }
   };
 
@@ -89,6 +93,7 @@ export function useAdminLogin(): UseAdminLoginResult {
   };
 
   const handleCodeSubmit = async (code?: string) => {
+    if (twoFA.loading) return;
     twoFA.setError(null);
     twoFA.setLoading(true);
 

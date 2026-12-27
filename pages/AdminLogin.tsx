@@ -102,7 +102,8 @@ const AdminLogin: React.FC = () => {
                   <button
                     type="button"
                     onClick={login.toggleShowPassword}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text"
+                    disabled={login.loading}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text disabled:opacity-50 disabled:cursor-not-allowed"
                     tabIndex={-1}
                   >
                     {login.showPassword ? (
@@ -117,6 +118,7 @@ const AdminLogin: React.FC = () => {
               <button
                 type="submit"
                 disabled={login.loading}
+                aria-busy={login.loading}
                 className="w-full py-2.5 rounded-lg bg-primary text-white font-semibold text-sm hover:bg-primary/90 transition-colors disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
                 {login.loading ? (
@@ -211,7 +213,8 @@ const AdminLogin: React.FC = () => {
                   type="checkbox"
                   checked={login.trustThisDevice}
                   onChange={(e) => login.setTrustThisDevice(e.target.checked)}
-                  className="w-4 h-4 text-primary rounded mt-0.5"
+                  disabled={login.loading}
+                  className="w-4 h-4 text-primary rounded mt-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
                 />
                 <div>
                   <p className="font-medium text-sm text-text">

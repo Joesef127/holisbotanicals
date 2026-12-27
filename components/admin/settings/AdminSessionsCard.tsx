@@ -5,7 +5,6 @@ import { formatDeviceSummary } from '../../../utils/deviceSummary';
 
 interface SessionItem {
   id: string;
-  ipAddress: string | null;
   userAgent: string | null;
   isTrusted: boolean;
   createdAt: string;
@@ -199,7 +198,7 @@ const AdminSessionsCard: React.FC = () => {
                   )}
                 </div>
                 <p className="text-xs text-text-muted">
-                  IP: {s.ipAddress ?? 'Unknown'} · Last active{' '}
+                  Last active{' '}
                   {new Date(s.lastSeenAt).toLocaleString('en-NG', {
                     month: 'short',
                     day: 'numeric',
