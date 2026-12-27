@@ -35,6 +35,10 @@ export function hashIpAddress(rawIp: string | null | undefined): string | null {
   return crypto.createHmac('sha256', key).update(normalized).digest('hex');
 }
 
+export function isAlreadyHashedIp(value: string | null | undefined): boolean {
+  return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+}
+
 export function hashClientIp(
   c: { req: { header: (n: string) => string | undefined } } | null | undefined,
 ): string | null {
